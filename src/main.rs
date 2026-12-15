@@ -29,6 +29,7 @@ mod audit;
 mod gui;
 mod profile;
 mod recovery;
+mod window;
 type Log = Arc<Mutex<String>>;
 fn log(l: &Log, s: impl Into<String>) {
     *l.lock().unwrap() = s.into();
@@ -187,6 +188,7 @@ fn logo() -> egui::IconData {
 fn main() -> eframe::Result<()> {
     language::init();
     let options = eframe::NativeOptions {
+        centered: true,
         viewport: egui::ViewportBuilder::default()
             .with_icon(logo())
             .with_inner_size([1150., 740.])
@@ -194,8 +196,11 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "Traslado Codex 3.1  ·  Beta 6",
+        "Traslado Codex 3.1  ·  Beta 7",
         options,
-        Box::new(|cc| Ok(Box::new(gui::App::new(cc)))),
+        Box::new(|cc| {
+            window::center(cc);
+            Ok(Box::new(gui::App::new(cc)))
+        }),
     )
 }

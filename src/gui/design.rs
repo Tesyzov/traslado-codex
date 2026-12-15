@@ -313,7 +313,7 @@ pub fn rail(ui: &mut Ui, current: usize) -> Option<usize> {
     }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         ui.label(
-            T::new(tr("   Versión 3.1  ·  Beta 6", "   Version 3.1  ·  Beta 6"))
+            T::new(tr("   Versión 3.1  ·  Beta 7", "   Version 3.1  ·  Beta 7"))
                 .size(12.)
                 .color(LIGHT),
         );

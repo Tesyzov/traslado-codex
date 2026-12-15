@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "TrasladoCodex3"
-version = "3.1.0-beta.6"
+version = "3.1.0-beta.7"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -13,6 +13,7 @@ dependencies = [
  "image",
  "pbkdf2",
  "rand",
+ "raw-window-handle",
  "regex",
  "rfd",
  "rusqlite",
@@ -22,6 +23,7 @@ dependencies = [
  "sha2",
  "toml",
  "walkdir",
+ "windows-sys 0.61.2",
  "yaml-rust2",
 ]
 

@@ -1,6 +1,6 @@
 [package]
 name="TrasladoCodex3"
-version="3.1.0-beta.6"
+version="3.1.0-beta.7"
 license="MIT"
 publish=false
 repository="https://github.com/Tesyzov/traslado-codex"
@@ -9,6 +9,8 @@ edition="2021"
 rust-version="1.95"
 
 [dependencies]
+raw-window-handle="0.6"
+windows-sys={version="0.61",features=["Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging"]}
 image={version="0.25",default-features=false,features=["png"]}
 eframe={version="0.38.1", default-features=false, features=["glow","default_fonts"]}
 rfd={version="0.18", default-features=false}

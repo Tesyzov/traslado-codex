@@ -2,7 +2,7 @@
 <p align="center"><img src="assets/icon.png" width="84" alt="Traslado Codex"></p>
 <h1 align="center">Traslado Codex</h1>
 <p align="center">Lleva tus chats locales de Codex, ajustes y proyectos a otro PC con Windows.</p>
-<p align="center"><a href="https://github.com/Tesyzov/traslado-codex/releases/tag/v3.1.0-beta.6">Descargar para Windows x64 · 3.1 beta 6</a> &nbsp; · &nbsp; <a href="GUIA.md">Guía paso a paso</a> &nbsp; · &nbsp; <a href="SECURITY.md">Seguridad</a></p>
+<p align="center"><a href="https://github.com/Tesyzov/traslado-codex/releases/tag/v3.1.0-beta.7">Descargar para Windows x64 · 3.1 beta 7</a> &nbsp; · &nbsp; <a href="GUIA.md">Guía paso a paso</a> &nbsp; · &nbsp; <a href="SECURITY.md">Seguridad</a></p>
 
 ![Elige entre crear una copia en el PC anterior y restaurarla en el PC nuevo](assets/home-es.png)
 

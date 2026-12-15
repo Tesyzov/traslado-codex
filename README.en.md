@@ -2,7 +2,7 @@
 <p align="center"><img src="assets/icon.png" width="84" alt="Traslado Codex"></p>
 <h1 align="center">Traslado Codex</h1>
 <p align="center">Move your local Codex chats, settings and projects to another Windows PC.</p>
-<p align="center"><a href="https://github.com/Tesyzov/traslado-codex/releases/tag/v3.1.0-beta.6">Download for Windows x64 · 3.1 beta 6</a> &nbsp; · &nbsp; <a href="#first-migration">Quick start</a> &nbsp; · &nbsp; <a href="SECURITY.md">Security</a></p>
+<p align="center"><a href="https://github.com/Tesyzov/traslado-codex/releases/tag/v3.1.0-beta.7">Download for Windows x64 · 3.1 beta 7</a> &nbsp; · &nbsp; <a href="#first-migration">Quick start</a> &nbsp; · &nbsp; <a href="SECURITY.md">Security</a></p>
 
 ![Choose between creating a backup on your old PC and restoring it on your new PC](assets/home-en.png)
 

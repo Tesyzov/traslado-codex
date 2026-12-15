@@ -1,8 +1,10 @@
 # Traslado Codex
 
+> Versión en revisión. No utilices la beta 1. El código de esta rama actualiza SQLite y limita los datos de los informes.
+
 **Traslada tus conversaciones locales de Codex y sus proyectos entre dos equipos Windows.**
 
-[Descargar para Windows x64](https://github.com/Tesyzov/traslado-codex/releases) · [English](README.en.md) · [Guía paso a paso](GUIA.md) · [Contribuir](CONTRIBUTING.md)
+[English](README.en.md) · [Guía paso a paso](GUIA.md) · [Contribuir](CONTRIBUTING.md)
 
 Traslado Codex relaciona los chats con carpetas de trabajo, prepara una copia cifrada y muestra dónde se restaurará cada carpeta. Después puedes revisar referencias en el código y las dependencias de tus proyectos.
 
@@ -10,7 +12,7 @@ Traslado Codex relaciona los chats con carpetas de trabajo, prepara una copia ci
 
 ## Primer traslado
 
-1. **En el equipo anterior**, descarga el ZIP de la [sección de versiones](https://github.com/Tesyzov/traslado-codex/releases), extráelo y abre TrasladoCodex3.exe. No necesitas instalar Python ni Rust.
+1. **En el equipo anterior**, usa la compilación revisada y abre TrasladoCodex3.exe. No necesitas instalar Python ni Rust.
 2. En **Chats y carpetas**, revisa las ubicaciones de cada conversación. Marca los proyectos externos que necesites. Elegir una carpeta incluye los archivos ocultos y sus subcarpetas.
 3. Cierra Codex y ChatGPT. Elige una ubicación fuera de las carpetas seleccionadas. Crea la copia y guarda la contraseña por separado.
 4. **En el nuevo equipo**, instala una versión compatible de Codex, inicia sesión y cierra la aplicación. Selecciona **Restaurar**, verifica la copia y revisa los destinos.

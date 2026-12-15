@@ -504,12 +504,12 @@ impl App {
                                 && m[0].1 == user()
                                 && m[1..].iter().all(|(_, b)| safe(b)) =>
                         {
-                            self.dir = p.parent().unwrap().into();
+                            self.dir = user();
                             self.roots = m[1..].iter().map(|(_, b)| (b.clone(), true)).collect();
                             self.pairs = m;
                             self.info = None;
                             self.excluded = serde_json::from_slice::<V>(
-                                &fs::read(self.dir.join("Informe.json")).unwrap_or_default(),
+                                &fs::read(p.with_file_name("Informe.json")).unwrap_or_default(),
                             )
                             .ok()
                             .and_then(|v| serde_json::from_value(v["conflictos"].clone()).ok())
@@ -525,11 +525,15 @@ impl App {
                     .set_file_name("Diagnostico.json")
                     .save_file()
                 {
-                    self.message =
-                        match fs::write(p, serde_json::to_vec_pretty(&self.report).unwrap()) {
-                            Ok(()) => "Informe guardado. Contiene rutas privadas.".into(),
-                            Err(e) => e.to_string(),
+                    self.message = match fs::write(
+                        p,
+                        serde_json::to_vec_pretty(&audit::summary(&self.report)).unwrap(),
+                    ) {
+                        Ok(()) => {
+                            "Resumen guardado sin rutas, nombres de chats ni comandos.".into()
                         }
+                        Err(e) => e.to_string(),
+                    }
                 }
             }
             ui.add(
@@ -698,7 +702,7 @@ impl App {
                     if let Ok(r) = &report {
                         let _ = fs::write(
                             res.dir.join("Diagnostico.json"),
-                            serde_json::to_vec_pretty(r)?,
+                            serde_json::to_vec_pretty(&audit::summary(r))?,
                         );
                     }
                     Ok(Done::Restored(res, report, chats))

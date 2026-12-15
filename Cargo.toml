@@ -1,6 +1,6 @@
 [package]
 name="TrasladoCodex3"
-version="3.1.0-beta.1"
+version="3.1.0-beta.2"
 license="MIT"
 publish=false
 repository="https://github.com/Tesyzov/traslado-codex"
@@ -10,7 +10,7 @@ edition="2021"
 [dependencies]
 eframe={version="0.31.1", default-features=false, features=["glow","default_fonts"]}
 rfd="0.15"
-rusqlite={version="0.32",features=["bundled"]}
+rusqlite={version="0.44",features=["bundled"]}
 serde_json="1"
 serde={version="1",features=["derive"]}
 anyhow="1"
@@ -22,7 +22,7 @@ regex="1"
 walkdir="2"
 fs2="0.4"
 toml="0.8"
-serde_yaml="0.9"
+yaml-rust2="0.13"
 semver="1"
 [profile.release]
 opt-level=2

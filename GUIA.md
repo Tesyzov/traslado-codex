@@ -38,10 +38,10 @@ La carpeta de recuperación se crea bajo el perfil del usuario con el prefijo Mi
 | --- | --- |
 | Codex-anterior | Perfil local que existía antes de restaurar. |
 | Archivos | Preparación y copias entrantes que no reemplazaron los archivos existentes. Puede contener duplicados al cambiar de unidad. |
-| Informe.json | Conflictos, advertencias y referencias de chats. |
+| Informe.json | Rutas en conflicto y recuentos de archivos, avisos y chats. |
 | Rutas.json | Correspondencias que puedes volver a cargar para repetir el análisis. |
 | Movimientos.jsonl | Registro de movimientos previstos. Si se interrumpe una operación, comprueba qué rutas existen. |
-| Diagnostico.json | Resultado del análisis inicial si se completó y se pudo guardar. |
+| Diagnostico.json | Resumen numérico por gestor, sin rutas ni contenido del código. |
 | Servidor | Exportación opcional de AppServ. |
 
 ## 4. Corregir rutas
@@ -57,7 +57,7 @@ Las copias previas se guardan en una carpeta Reparacion-Codex-. Consulta Cambios
 Abre **Dependencias** y despliega cada proyecto. Los indicadores locales son aproximaciones. Un paquete en otro entorno puede figurar como pendiente. El análisis no equivale a compilar ni iniciar el proyecto.
 
 - Node.js y PHP pueden utilizar npm y Composer. Se omiten scripts de instalación y plugins de Composer. Esto puede requerir configuración posterior.
-- Python busca manifiestos y metadatos locales. La acción de instalación utiliza un entorno .venv. Si migraste un entorno entre máquinas, guárdalo aparte y vuelve a crearlo si es necesario.
+- Python busca manifiestos y metadatos locales. La acción de instalación requiere crear un entorno .venv nuevo. No se ejecuta el intérprete de un entorno existente. Si migraste un entorno entre máquinas, guárdalo aparte y vuelve a crearlo si es necesario.
 - Rust admite cargo fetch. También hay acciones para Pub, Go y .NET. Gradle, Maven y Compose tienen análisis parcial.
 - Si falta una herramienta compatible, puede proponerse WinGet. Comprueba la versión antes de aceptar. Reinicia el programa y repite el análisis tras instalar herramientas.
 

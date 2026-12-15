@@ -69,6 +69,13 @@ fn paths(roots: &[P], p: &Path, text: &str, m: &Pairs, re: &Regex, out: &mut Vec
         }
     }
 }
+// Keep source text, paths, chat titles, URLs and command arguments out of saved diagnostics.
+pub fn summary(r: &Report) -> V {
+    let projects:Vec<_>=r.projects.iter().map(|p|json!({
+        "gestor":p.tool, "declaraciones":p.deps.len(), "pendientes":p.absent.len(), "acciones":p.plan.len()
+    })).collect();
+    json!({"archivos":r.files,"proyectos":projects,"rutas_pendientes":r.fixes.len(),"avisos":r.notes.len()})
+}
 pub fn scan(roots: &[P], m: &Pairs, excluded: &[P], l: &Log) -> Result<Report> {
     let mut r = Report {
         tools: tools(),
@@ -211,7 +218,11 @@ pub fn repair(r: &Report, folder: &Path, l: &Log) -> Result<String> {
         now(),
         rand::random::<u16>()
     ));
-    fs::create_dir_all(&dir)?;
+    ensure!(
+        folder.is_dir() && !folder.ancestors().any(linked),
+        "Carpeta de recuperación no válida"
+    );
+    fs::create_dir(&dir)?;
     let mut journal = File::create_new(dir.join("Cambios.jsonl"))?;
     let mut count = 0;
     for (p, items) in groups {
@@ -280,6 +291,7 @@ pub fn repair(r: &Report, folder: &Path, l: &Log) -> Result<String> {
 pub fn install(r: &Report, l: &Log) -> Result<String> {
     let mut result = String::new();
     let mut done = Set::new();
+    let mut local_env = Set::new();
     for x in r.projects.iter().filter(|x| x.chosen && !x.plan.is_empty()) {
         let d = x.file.parent().unwrap();
         ensure!(safe(d) && !linked(&x.file), "Directorio no admitido");
@@ -287,12 +299,26 @@ pub fn install(r: &Report, l: &Log) -> Result<String> {
             if args[0] == "winget" && !done.insert(args.clone()) {
                 continue;
             }
+            if args[0] == "python" && args.iter().any(|a| a == "venv") {
+                ensure!(
+                    !d.join(".venv").exists() && !linked(&d.join(".venv")),
+                    "Ya existe un entorno Python. Revisa la carpeta."
+                );
+            }
             let prog = if args[0].starts_with(".venv") {
+                ensure!(
+                    local_env.contains(d) && !d.join(&args[0]).ancestors().any(linked),
+                    "No se ejecutan entornos Python copiados"
+                );
                 d.join(&args[0])
             } else {
                 bin(&args[0]).context("No se encuentra la herramienta. Reabre la aplicación.")?
             };
             log(l, format!("{} • {}", txt(d), args.join(" ")));
+            ensure!(
+                !under(&prog, d) || args[0].starts_with(".venv"),
+                "Herramienta ubicada dentro del proyecto"
+            );
             let mut c = command(&prog);
             c.current_dir(if args[0] == "winget" {
                 user()
@@ -304,6 +330,9 @@ pub fn install(r: &Report, l: &Log) -> Result<String> {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
             let status = c.status().with_context(|| txt(&prog))?;
+            if status.success() && args[0] == "python" && args.iter().any(|a| a == "venv") {
+                local_env.insert(d.to_owned());
+            }
             result.push_str(&format!(
                 "{} • {} • {}\n",
                 if status.success() {

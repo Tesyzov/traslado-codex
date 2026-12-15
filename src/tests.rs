@@ -55,6 +55,7 @@ fn roundtrip() -> Result<()> {
     fs::write(target.join("foo.txt"), "existing")?;
     let res = archive::restore(&arc, pw, &info, &m, &l)?;
     assert_eq!(res.conflicts.len(), 1);
+    assert!(!fs::read_to_string(res.dir.join("Informe.json"))?.contains("Synthetic chat"));
     assert_eq!(fs::read_to_string(target.join("foo.txt"))?, "existing");
     let mut r = audit::scan(&[target.clone()], &m, &[], &l)?;
     assert_eq!(r.projects.len(), 1);
@@ -68,6 +69,9 @@ fn roundtrip() -> Result<()> {
     assert_eq!(profile::fingerprint(&home())?, info.fingerprint);
     File::options().write(true).open(&arc)?.set_len(1024)?;
     assert!(archive::read(&arc, pw, None, &l).is_err());
+    let count = fs::read_dir(&new)?.count();
+    assert!(archive::restore(&arc, pw, &info, &m, &l).is_err());
+    assert_eq!(count, fs::read_dir(&new)?.count());
     assert_eq!(
         fs::read_to_string(home().join("auth.json"))?,
         "new identity"
@@ -139,4 +143,31 @@ fn no_implicit_external_selection() {
         ..Default::default()
     };
     assert!(!profile::roots(&[c]).contains(&std::env::temp_dir()));
+}
+
+#[test]
+fn diagnostics_omit_private_strings() {
+    let mut r = audit::Report::default();
+    r.notes.push("private".into());
+    r.projects.push(audit::Project {
+        file: "private".into(),
+        deps: vec!["private".into()],
+        plan: vec![vec!["private".into()]],
+        ..Default::default()
+    });
+    assert!(!audit::summary(&r).to_string().contains("private"));
+}
+#[test]
+fn copied_python_environment_is_never_scheduled() -> Result<()> {
+    let tmp = std::env::temp_dir().join(format!("traslado-env-{:016x}", rand::random::<u64>()));
+    fs::create_dir(&tmp)?;
+    set_user(&tmp);
+    let dir = tmp.join("example");
+    fs::create_dir_all(dir.join(".venv"))?;
+    fs::write(dir.join("requirements.txt"), "sample==0.0.0")?;
+    let r = audit::scan(&[dir], &vec![], &[], &Log::default())?;
+    assert!(r.projects[0].plan.is_empty());
+    assert_eq!(tmp.parent(), Some(std::env::temp_dir().as_path()));
+    fs::remove_dir_all(tmp)?;
+    Ok(())
 }

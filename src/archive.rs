@@ -107,7 +107,8 @@ pub(crate) fn entrypath(name: &str) -> Result<P> {
         return Ok(P::new());
     }
     ensure!(
-        !name.contains(['\\', ':', '\0'])
+        !name.contains(['\\', ':', '\0', '<', '>', '|', '?', '*', '"'])
+            && !name.chars().any(char::is_control)
             && name.split('/').all(|s| !s.is_empty()
                 && !s.ends_with(['.', ' '])
                 && !matches!(
@@ -149,10 +150,11 @@ pub fn read(
                 .to_string_lossy()
                 .to_ascii_lowercase();
             ensure!(
-                !matches!(
-                    first.as_str(),
-                    "auth.json" | "installation_id" | "cap_sid" | ".sandbox-secrets"
-                ),
+                !first.starts_with("auth.")
+                    && !matches!(
+                        first.as_str(),
+                        "auth.json" | "installation_id" | "cap_sid" | ".sandbox-secrets"
+                    ),
                 "El archivo contiene identidad local"
             );
         }
@@ -230,6 +232,17 @@ fn entries(roots: &[P], notes: &mut Vec<String>) -> Result<Vec<(usize, P, bool, 
                     || n.ends_with(".lock")
                     || n.starts_with("chrome-native-hosts")
                     || n.starts_with(".codex-provisioning-"));
+            if e.depth() > 0
+                && e.file_type().is_dir()
+                && (n.starts_with("migracion-codex-")
+                    || n.starts_with("reparacion-codex-")
+                    || [".ssh", ".aws", ".azure", ".gnupg", ".kube"].contains(&n.as_str())
+                    || under(p, Path::new(r"C:\AppServ\MySQL\data")))
+            {
+                iter.skip_current_dir();
+                notes.push(format!("Carpeta privada omitida: {}", txt(p)));
+                continue;
+            }
             if skip || linked(p) {
                 if !skip {
                     notes.push(format!("Enlace omitido {}", txt(p)))
@@ -513,6 +526,13 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
         fs2::available_space(user())? > path.metadata()?.len() + 536870912,
         "Falta espacio en la unidad del perfil"
     );
+    // Authenticate the entire file before creating any plaintext on disk.
+    log(l, "Verificando la copia antes de extraer los archivos…");
+    let (checked, _, _) = read(path, pw, None, l)?;
+    ensure!(
+        serde_json::to_value(&checked)? == serde_json::to_value(info)?,
+        "Cambió la copia seleccionada"
+    );
     let dir = user().join(format!(
         "Migracion-Codex-{}-{:08x}",
         now(),
@@ -561,6 +581,10 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
         }
     }
     for x in ["auth.json", "installation_id", "cap_sid"] {
+        ensure!(
+            !linked(&home().join(x)),
+            "Identidad enlazada, se canceló la restauración"
+        );
         if home().join(x).is_file() {
             fs::copy(home().join(x), h.join(x))?;
         }
@@ -609,7 +633,7 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
     fs::write(
         dir.join("Informe.json"),
         serde_json::to_vec_pretty(
-            &json!({"archivos":n,"conflictos":conf,"avisos":notes,"chats":chats,"rutas":m,"originales":info.chats}),
+            &json!({"archivos":n,"conflictos":conf,"cantidad_avisos":notes.len(),"numero_chats":chats.len()}),
         )?,
     )?;
     idle()?;

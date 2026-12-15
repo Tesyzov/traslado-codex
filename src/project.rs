@@ -326,13 +326,14 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
             ("cargo", "Rustlang.Rustup")
         }
         "pubspec.yaml" => {
-            let v: serde_yaml::Value = serde_yaml::from_str(s)?;
+            let docs = yaml_rust2::YamlLoader::load_from_str(s)?;
+            let v = docs.first().context("YAML vacío")?;
             let packages: V = serde_json::from_slice(
                 &fs::read(d.join(".dart_tool/package_config.json")).unwrap_or_default(),
             )
             .unwrap_or_default();
             for k in ["dependencies", "dev_dependencies"] {
-                if let Some(o) = v[k].as_mapping() {
+                if let Some(o) = v[k].as_hash() {
                     for (k, v) in o {
                         let name = k.as_str().unwrap_or("");
                         x.deps
@@ -436,10 +437,13 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
                     )
                 }
             }
-            if !d.join(".venv/Scripts/python.exe").is_file() {
-                plan.push(args("python -m venv .venv"))
+            if d.join(".venv").exists() || linked(&d.join(".venv")) {
+                x.status="Entorno existente. Revisa su origen o guárdalo aparte antes de crear uno nuevo.".into();
+                x.tool = "python".into();
+                return Ok(x);
             }
-            let mut cmd = args(r".venv\Scripts\python.exe -m pip install");
+            plan.push(args("python -I -m venv .venv"));
+            let mut cmd = args(r".venv\Scripts\python.exe -I -m pip install");
             if n == "pyproject.toml" {
                 cmd.push(".".into())
             } else {

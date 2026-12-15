@@ -1,8 +1,10 @@
 # Traslado Codex
 
+> Security review in progress. Do not use beta 1. This branch upgrades SQLite and reduces diagnostic output.
+
 A community-built Windows x64 utility for moving local Codex conversations and project files to another PC. The desktop interface is in Spanish.
 
-[Download the beta](https://github.com/Tesyzov/traslado-codex/releases) · [Español](README.md) · [Security](SECURITY.md)
+[Español](README.md) · [Security](SECURITY.md)
 
 **Keep the original computer and a separate backup.** This independent project relies on internal Codex database tables. It is unaffiliated with OpenAI. Support for other schemas, custom CODEX_HOME locations, macOS and Linux is not established.
 

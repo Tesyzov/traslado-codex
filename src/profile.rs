@@ -42,8 +42,15 @@ pub fn state(h: &Path) -> Result<P> {
         })
         .context("Falta state_*.sqlite")
 }
+fn harden(db: Db) -> Result<Db> {
+    use rusqlite::config::DbConfig;
+    db.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
+    db.pragma_update(None, "trusted_schema", false)?;
+    Ok(db)
+}
 fn db(p: &Path) -> Result<Db> {
-    Ok(
+    ensure!(!linked(p), "No se admiten bases de datos enlazadas");
+    harden(
         Db::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .with_context(|| txt(p))?,
     )
@@ -278,7 +285,7 @@ pub fn adapt(h: &Path, m: &Pairs) -> Result<()> {
         if !p.exists() {
             continue;
         }
-        let mut c = Db::open(p)?;
+        let mut c = harden(Db::open(p)?)?;
         let tx = c.transaction()?;
         if t == "threads"
             && tx.query_row(

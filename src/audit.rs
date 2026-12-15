@@ -124,7 +124,7 @@ pub fn scan(roots: &[P], m: &Pairs, excluded: &[P], l: &Log) -> Result<Report> {
                 }
             };
             r.files += 1;
-            if r.files % 500 == 0 {
+            if r.files.is_multiple_of(500) {
                 log(l, format!("{} archivos de código revisados", r.files))
             }
             if manifest(&n) {

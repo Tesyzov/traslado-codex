@@ -37,6 +37,7 @@ pub struct App {
     status: Log,
     message: String,
     confirm: usize,
+    interrupted: bool,
 }
 fn open(p: &Path) {
     if let Some(d) = p.ancestors().find(|x| x.is_dir()) {
@@ -92,7 +93,7 @@ fn roots(chats: &[Chat]) -> Vec<(P, bool)> {
 }
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let mut style = (*cc.egui_ctx.style()).clone();
+        let mut style = (*cc.egui_ctx.global_style()).clone();
         style.visuals = egui::Visuals::light();
         style.visuals.panel_fill = C::from_rgb(245, 248, 250);
         style.visuals.selection.bg_fill = TEAL;
@@ -104,14 +105,18 @@ impl App {
         style
             .text_styles
             .insert(egui::TextStyle::Button, egui::FontId::proportional(14.));
-        cc.egui_ctx.set_style(style);
+        cc.egui_ctx.set_global_style(style);
         let mut message =
             "Selecciona las carpetas. Cierra ChatGPT y Codex antes de copiar o restaurar."
                 .to_string();
-        let chats = profile::inventory(&home()).unwrap_or_else(|e| {
-            message = format!("Sin inventario local. Puedes restaurar una copia. {e}");
+        let chats = if recovery::pending() {
             vec![]
-        });
+        } else {
+            profile::inventory(&home()).unwrap_or_else(|e| {
+                message = format!("Sin inventario local. Puedes restaurar una copia. {e}");
+                vec![]
+            })
+        };
         Self {
             page: 0,
             roots: roots(&chats),
@@ -135,6 +140,7 @@ impl App {
             status: Log::default(),
             message,
             confirm: 0,
+            interrupted: recovery::pending(),
         }
     }
     fn launch(&mut self, f: impl FnOnce(Log) -> Result<Done> + Send + 'static) {
@@ -332,12 +338,11 @@ impl App {
             .id_salt("c")
             .show(ui, |ui| {
                 for (i, c) in chats.iter().enumerate() {
-                    if filter.is_empty()
+                    if (filter.is_empty()
                         || format!("{} {} {:?}", c.title, c.id, c.paths)
                             .to_lowercase()
-                            .contains(&filter)
-                    {
-                        if ui
+                            .contains(&filter))
+                        && ui
                             .selectable_label(
                                 self.selected == i,
                                 format!(
@@ -348,9 +353,8 @@ impl App {
                                 ),
                             )
                             .clicked()
-                        {
-                            self.selected = i
-                        }
+                    {
+                        self.selected = i
                     }
                 }
             });
@@ -733,7 +737,9 @@ impl App {
     }
 }
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    fn ui(&mut self, root: &mut Ui, _: &mut eframe::Frame) {
+        let context = root.ctx().clone();
+        let ctx = &context;
         if self.job.as_ref().is_some_and(|j| j.is_finished()) {
             match self.job.take().unwrap().join() {
                 Ok(Ok(d)) => self.done(d),
@@ -742,15 +748,29 @@ impl eframe::App for App {
             }
         }
         let busy = self.job.is_some();
+        if !busy && (self.interrupted || recovery::pending()) {
+            egui::CentralPanel::default().show(root, |ui| {
+                ui.heading("Restauración interrumpida");
+                ui.label("Cierra Codex y ChatGPT antes de continuar. Se comprobará el perfil activo. Si falta y se conservó el anterior, volverá a colocarse en su sitio. Los archivos completos de proyecto se conservarán. Si la migración quedó incompleta tendrás que repetirla.");
+                if primary(ui,"Comprobar y recuperar perfil"){
+                    match recovery::recover(){
+                        Ok(msg)=>{self.message=msg;self.interrupted=false;self.chats=profile::inventory(&home()).unwrap_or_default();self.roots=roots(&self.chats);self.info=None;self.page=2;self.pairs.clear();self.report=Report::default();self.confirm=0;self.selected=0;},
+                        Err(e)=>self.message=format!("Recuperación pendiente. {e:#}")
+                    }
+                }
+                ui.label(&self.message);
+            });
+            return;
+        }
         if busy {
             ctx.request_repaint_after(std::time::Duration::from_millis(150));
             if ctx.input(|i| i.viewport().close_requested()) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose)
             }
         }
-        egui::TopBottomPanel::top("header")
+        egui::Panel::top("header")
             .frame(egui::Frame::new().fill(INK).inner_margin(15))
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(T::new("Traslado Codex").size(25.).strong().color(C::WHITE));
                     ui.label(T::new("3.1 beta     /     Windows x64").color(C::LIGHT_GRAY));
@@ -784,10 +804,10 @@ impl eframe::App for App {
                     });
                 });
             });
-        egui::TopBottomPanel::bottom("status")
+        egui::Panel::bottom("status")
             .resizable(true)
-            .default_height(84.)
-            .show(ctx, |ui| {
+            .default_size(84.)
+            .show(root, |ui| {
                 if busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
@@ -804,7 +824,7 @@ impl eframe::App for App {
                     });
                 }
             });
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(root, |ui| {
             ui.add_enabled_ui(!busy && self.confirm == 0, |ui| match self.page {
                 0 => self.backup(ui),
                 1 => self.chat(ui),
@@ -828,7 +848,12 @@ impl eframe::App for App {
  });
         }
         if std::env::args().any(|a| a == "--prueba") {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close)
+            if self.page < 4 {
+                self.page += 1;
+                ctx.request_repaint();
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close)
+            }
         }
     }
 }

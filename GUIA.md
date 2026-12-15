@@ -44,6 +44,19 @@ La carpeta de recuperación se crea bajo el perfil del usuario con el prefijo Mi
 | Diagnostico.json | Resumen numérico por gestor, sin rutas ni contenido del código. |
 | Servidor | Exportación opcional de AppServ. |
 
+## Si se cierra el programa o se desconecta una unidad
+
+**Durante la copia.** El programa usa un archivo temporal con un nombre aleatorio terminado en .parcial. Solo crea el nombre final .cmw después de volver a leer y comparar los datos del respaldo y los archivos de origen. Evita modificar el proyecto durante el proceso. Tras una interrupción, vuelve a conectar el disco y repite la exportación. Si ya existe un .cmw, verifícalo antes de decidir si necesitas otra copia. Un archivo temporal no es una copia finalizada.
+
+**Durante la restauración.** Si es posible abre primero Traslado Codex, antes de iniciar Codex. Cierra Codex y ChatGPT por completo. Si se muestra el aviso de restauración interrumpida, pulsa **Comprobar y recuperar perfil**. El programa conserva los archivos completos de proyecto que ya llegaron a destino. No reemplaza archivos distintos ni vuelve a escribir el perfil si detecta una versión inesperada.
+
+- Si todavía no se había cambiado el perfil, podrás repetir la restauración con el mismo archivo.
+- Si el perfil activo falta y el anterior se guardó correctamente, el programa lo devuelve a su sitio. Repite la restauración después de revisar el mensaje.
+- Si el nuevo perfil se activó y su huella de organización coincide, revisa el informe, los proyectos y el historial. Esa comprobación no ejecuta los programas.
+- Si hay un perfil distinto o no se puede validar el estado, la recuperación se detiene. Conserva el directorio de recuperación y el archivo .traslado-codex-pendiente.json. No borres ni muevas esos datos para forzar la operación.
+
+La recuperación no reanuda por bytes ni deshace todos los archivos de proyecto. Si falta espacio, usa una unidad con capacidad suficiente antes de reintentar. Al copiar entre unidades pueden quedar archivos temporales sin cifrar. Protege el disco y mantén una segunda copia independiente. Las pruebas simulan el cierre abrupto del proceso y no garantizan la recuperación ante averías físicas.
+
 ## 4. Corregir rutas
 
 **Rutas en código** reconoce rutas absolutas de Windows en una selección de formatos de texto UTF-8 de hasta 4 MiB. No cubre todas las rutas calculadas en ejecución, variables, ubicaciones de red ni archivos binarios.

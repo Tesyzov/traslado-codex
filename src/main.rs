@@ -21,6 +21,7 @@ mod archive;
 mod audit;
 mod gui;
 mod profile;
+mod recovery;
 type Log = Arc<Mutex<String>>;
 fn log(l: &Log, s: impl Into<String>) {
     *l.lock().unwrap() = s.into();

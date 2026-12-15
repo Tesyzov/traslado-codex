@@ -1,15 +1,16 @@
 [package]
 name="TrasladoCodex3"
-version="3.1.0-beta.2"
+version="3.1.0-beta.3"
 license="MIT"
 publish=false
 repository="https://github.com/Tesyzov/traslado-codex"
 description="Backup and restore local Codex projects and conversations on Windows"
 edition="2021"
+rust-version="1.95"
 
 [dependencies]
-eframe={version="0.31.1", default-features=false, features=["glow","default_fonts"]}
-rfd="0.15"
+eframe={version="0.38.1", default-features=false, features=["glow","default_fonts"]}
+rfd={version="0.18", default-features=false}
 rusqlite={version="0.44",features=["bundled"]}
 serde_json="1"
 serde={version="1",features=["derive"]}

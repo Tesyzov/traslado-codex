@@ -1,6 +1,6 @@
 # Traslado Codex
 
-> Versión en revisión. No utilices la beta 1. El código de esta rama actualiza SQLite y limita los datos de los informes.
+> Versión en revisión. Beta 3 de prueba. Mantén una copia independiente y consulta el apartado de recuperación en la guía si se interrumpe el traslado.
 
 **Traslada tus conversaciones locales de Codex y sus proyectos entre dos equipos Windows.**
 

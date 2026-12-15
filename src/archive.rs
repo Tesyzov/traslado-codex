@@ -2,6 +2,7 @@ use super::*;
 use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit};
 use profile::Chat;
 use rand::RngCore;
+use recovery::{point, publish};
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Info {
     pub roots: Vec<P>,
@@ -72,6 +73,7 @@ impl Cipher {
             size += n as u64;
             d.update(&b[..n]);
             self.put(w, &b[..n])?;
+            point("export-block");
         }
         self.put(w, &[])?;
         self.put(w, &d.finalize())?;
@@ -129,7 +131,19 @@ pub fn read(
     stage: Option<&Path>,
     l: &Log,
 ) -> Result<(Info, usize, Vec<String>)> {
+    read_checked(path, pw, stage, l, None)
+}
+pub(crate) fn read_checked(
+    path: &Path,
+    pw: &str,
+    stage: Option<&Path>,
+    l: &Log,
+    source: Option<&[P]>,
+) -> Result<(Info, usize, Vec<String>)> {
     let (mut r, mut c, info) = start(path, pw)?;
+    if let Some(roots) = source {
+        ensure!(roots == info.roots, "Origen distinto al previsto");
+    }
     let mut n = 0;
     loop {
         let data = c.get(&mut r)?;
@@ -181,7 +195,8 @@ pub fn read(
             size += b.len() as i64;
             d.update(&b);
             if let Some(f) = dst.as_mut() {
-                f.write_all(&b)?
+                f.write_all(&b)?;
+                point("extract-block");
             }
         }
         let h = c.get(&mut r)?;
@@ -189,10 +204,21 @@ pub fn read(
             h == d.finalize().to_vec() && (len == size || len == -1 && size > 0),
             "Error de integridad en {name}"
         );
+        if let Some(roots) = source {
+            if i >= 0 {
+                let src = roots[i as usize].join(&rel);
+                ensure!(
+                    !src.ancestors().any(linked) && hash(&src).with_context(|| txt(&src))? == h,
+                    "El contenido cambió durante la copia: {}",
+                    txt(&src)
+                );
+            }
+        }
         if let Some(f) = dst {
             if mt > 0 {
                 f.set_modified(UNIX_EPOCH + std::time::Duration::from_nanos(mt))?;
             }
+            f.sync_data()?;
             drop(f);
             ensure!(hash(&p.unwrap())? == h, "Error al grabar {name}")
         }
@@ -202,7 +228,8 @@ pub fn read(
         }
     }
 }
-fn entries(roots: &[P], notes: &mut Vec<String>) -> Result<Vec<(usize, P, bool, u64, u64)>> {
+type Entry = (usize, P, bool, u64, u64);
+fn entries(roots: &[P], notes: &mut Vec<String>) -> Result<Vec<Entry>> {
     let mut v = vec![];
     for (i, r) in roots.iter().enumerate() {
         let mut iter = WalkDir::new(r).sort_by_file_name().into_iter();
@@ -252,15 +279,21 @@ fn entries(roots: &[P], notes: &mut Vec<String>) -> Result<Vec<(usize, P, bool, 
                 }
                 continue;
             }
-            let m = e.metadata()?;
+            let m = fs::symlink_metadata(p)?;
+            ensure!(m.is_dir() || m.is_file(), "Tipo de archivo inesperado");
             v.push((
                 i,
                 p.to_owned(),
                 m.is_dir(),
-                m.modified()?
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_nanos() as u64,
+                // Directory timestamps can change without a change to their children.
+                if m.is_dir() {
+                    0
+                } else {
+                    m.modified()?
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_nanos() as u64
+                },
                 if m.is_dir() { 0 } else { m.len() },
             ));
         }
@@ -275,6 +308,11 @@ pub fn export(
     l: &Log,
 ) -> Result<String> {
     idle()?;
+    let _guard = recovery::lock()?;
+    ensure!(
+        !recovery::pending(),
+        "Recupera primero la operación pendiente"
+    );
     ensure!(pw.chars().count() >= 12, "Usa al menos 12 caracteres");
     let roots = compact(roots);
     let dir = path.parent().context("Elige un archivo")?;
@@ -322,11 +360,11 @@ pub fn export(
     let list = entries(&info.roots, &mut notes)?;
     let size: u64 = list.iter().map(|x| x.4 + 300).sum();
     ensure!(
-        fs2::available_space(dir)? > size,
+        free(dir)? > size,
         "Se necesitan al menos {:.1} GiB",
         size as f64 / 1073741824.
     );
-    let tmp = path.with_extension("parcial");
+    let tmp = path.with_extension(format!("{:016x}.parcial", rand::random::<u64>()));
     let mut w = BufWriter::new(
         File::create_new(&tmp)
             .context("Elige otro nombre, ya existe un parcial o no hay permisos")?,
@@ -408,10 +446,6 @@ pub fn export(
         notes.push("Sin volcado MySQL".into())
     }
     idle()?;
-    ensure!(
-        entries(&info.roots, &mut vec![])? == list,
-        "Cambió algún archivo durante la copia, cierra los programas y repite."
-    );
     notes.sort();
     notes.dedup();
     c.put(
@@ -421,9 +455,36 @@ pub fn export(
     w.flush()?;
     w.get_ref().sync_all()?;
     drop(w);
-    let (_, n, notes) = read(&tmp, pw, None, l)?;
+    point("export-flushed");
+    log(
+        l,
+        "Comparando la copia cifrada con el contenido del origen…",
+    );
+    let (_, n, notes) = read_checked(&tmp, pw, None, l, Some(&info.roots))?;
+    idle()?;
+    let end = entries(&info.roots, &mut vec![])?;
+    if list != end {
+        let pos = list
+            .iter()
+            .zip(&end)
+            .position(|(a, b)| a != b)
+            .unwrap_or(list.len().min(end.len()));
+
+        let item = list
+            .get(pos)
+            .or_else(|| end.get(pos))
+            .context("Inventario inconsistente")?;
+        bail!(
+            "Cambió el contenido o los metadatos durante la copia. Revisa {} y repite.",
+            txt(&item.1)
+        );
+    }
+    drop(end);
+
     ensure!(!path.exists(), "Ya existe el destino");
-    fs::rename(tmp, path)?;
+    point("export-verified");
+    publish(&tmp, path)?;
+    point("export-finished");
     Ok(format!(
         "{n} archivos verificados. {}\n{}",
         txt(path),
@@ -470,26 +531,43 @@ pub fn validate(info: &Info, m: &Pairs) -> Result<()> {
     );
     Ok(())
 }
+pub(crate) fn copy_verified(a: &Path, b: &Path) -> Result<()> {
+    let tmp = b.with_file_name(format!(".traslado-{:016x}.parcial", rand::random::<u64>()));
+    let mut out = File::create_new(&tmp)?;
+    let mut src = File::open(a)?;
+    let mut block = vec![0; 1024 * 1024];
+    loop {
+        let n = src.read(&mut block)?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&block[..n])?;
+        point("transfer-block");
+    }
+    out.set_modified(a.metadata()?.modified()?)?;
+    out.sync_all()?;
+    drop(out);
+    ensure!(hash(a)? == hash(&tmp)?, "Error al copiar {}", txt(b));
+    point("transfer-verified");
+    publish(&tmp, b)
+}
 fn merge(a: &Path, b: &Path, conf: &mut Vec<P>, moves: &mut File) -> Result<()> {
-    if linked(b) {
+    if b.ancestors().any(linked) {
         conf.push(b.into());
         return Ok(());
     }
     if !b.exists() {
         fs::create_dir_all(b.parent().unwrap())?;
         writeln!(moves, "{}", json!([a, b]))?;
+        moves.sync_data()?;
         if a.components().next() == b.components().next() {
-            fs::rename(a, b).with_context(|| txt(b))?;
+            publish(a, b).with_context(|| txt(b))?;
             return Ok(());
         }
         if a.is_dir() {
             fs::create_dir(b)?
         } else {
-            let mut out = File::create_new(b)?;
-            std::io::copy(&mut File::open(a)?, &mut out)?;
-            out.set_modified(a.metadata()?.modified()?)?;
-            drop(out);
-            ensure!(hash(a)? == hash(b)?, "Error al copiar {}", txt(b));
+            copy_verified(a, b)?;
             return Ok(());
         }
     }
@@ -510,6 +588,8 @@ pub struct Restored {
 }
 pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result<Restored> {
     idle()?;
+    let _guard = recovery::lock()?;
+    ensure!(!recovery::pending(), "Hay otra restauración pendiente");
     validate(info, m)?;
     ensure!(
         !m[1..].iter().any(|(_, b)| under(path, b)),
@@ -523,7 +603,7 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
         )
     }
     ensure!(
-        fs2::available_space(user())? > path.metadata()?.len() + 536870912,
+        free(&user())? > path.metadata()?.len() + 536870912,
         "Falta espacio en la unidad del perfil"
     );
     // Authenticate the entire file before creating any plaintext on disk.
@@ -543,6 +623,8 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
         "Destino dentro de recuperación"
     );
     fs::create_dir(&dir)?;
+    recovery::begin(&dir)?;
+    point("prepared");
     let stage = dir.join("Archivos");
     fs::create_dir(&stage)?;
     let (current, n, mut notes) =
@@ -559,6 +641,7 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
             .unwrap()
             .to_string(),
     );
+    point("extracted");
     let before = profile::fingerprint(&h)?;
     ensure!(
         info.fingerprint.is_empty() || info.fingerprint == before,
@@ -569,6 +652,8 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
         profile::fingerprint(&h)? == before,
         "Cambió el historial al adaptar rutas."
     );
+    recovery::save(&dir.join("Perfil.sha256"), before.as_bytes())?;
+    point("adapted");
     let chats = profile::inventory(&h)?;
     for c in &info.chats {
         if let Some((a, _)) = c.paths.iter().find(|(_, k)| k.starts_with("Trabajo")) {
@@ -587,6 +672,7 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
         );
         if home().join(x).is_file() {
             fs::copy(home().join(x), h.join(x))?;
+            File::options().write(true).open(h.join(x))?.sync_data()?;
         }
     }
     if stage.join("-1").is_dir() {
@@ -625,38 +711,53 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
             notes.push(format!("Herramienta no localizada: {k}"))
         }
     }
-    fs::write(dir.join("Rutas.json"), serde_json::to_vec_pretty(m)?)?;
+    recovery::save(&dir.join("Rutas.json"), &serde_json::to_vec_pretty(m)?)?;
     for (a, b) in jobs {
         log(l, format!("Restaurando {}", txt(&b)));
-        merge(&a, &b, &mut conf, &mut moves).with_context(|| format!("Revisa {}", txt(&dir)))?
+        merge(&a, &b, &mut conf, &mut moves).with_context(|| format!("Revisa {}", txt(&dir)))?;
+        point("project");
     }
-    fs::write(
-        dir.join("Informe.json"),
-        serde_json::to_vec_pretty(
+    recovery::save(
+        &dir.join("Informe.json"),
+        &serde_json::to_vec_pretty(
             &json!({"archivos":n,"conflictos":conf,"cantidad_avisos":notes.len(),"numero_chats":chats.len()}),
         )?,
     )?;
     idle()?;
+    point("before-swap");
     let prev = dir.join("Codex-anterior");
     if home().exists() {
-        fs::rename(home(), &prev)?
+        publish(&home(), &prev)?;
+        point("previous-moved");
     }
-    if let Err(e) = fs::rename(&h, home()) {
+    if let Err(e) = publish(&h, &home()) {
         if prev.exists() {
-            fs::rename(prev, home())?
+            publish(&prev, &home())?
         }
-        return Err(e.into());
+        return Err(e);
     }
+    point("activated");
     if profile::fingerprint(&home()).ok().as_ref() != Some(&before) {
-        fs::rename(home(), &h)?;
+        publish(&home(), &h)?;
         if prev.exists() {
-            fs::rename(prev, home())?
+            publish(&prev, &home())?
         }
         bail!("El perfil no pasó la validación, se revirtió.")
     }
+    point("validated");
+    recovery::finish(&dir, true)?;
+    point("completed");
     Ok(Restored {
         dir,
         conflicts: conf,
         warnings: notes,
     })
+}
+
+fn free(p: &Path) -> Result<u64> {
+    #[cfg(test)]
+    if crate::tests::LOW_SPACE.with(|v| v.get()) {
+        return Ok(0);
+    }
+    Ok(fs2::available_space(p)?)
 }

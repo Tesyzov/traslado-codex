@@ -17,6 +17,13 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use walkdir::WalkDir;
+mod language;
+use language::tr;
+macro_rules! bi {
+    ($es:literal, $en:literal $(, $arg:expr)* $(,)?) => {
+        if crate::language::english(){format!($en $(,$arg)*)}else{format!($es $(,$arg)*)}
+    };
+}
 mod archive;
 mod audit;
 mod gui;
@@ -160,19 +167,34 @@ fn idle() -> Result<()> {
                 ]
                 .iter()
                 .any(|p| s.starts_with(p))),
-        "Cierra Codex y ChatGPT por completo antes de continuar."
+        tr(
+            "Cierra Codex y ChatGPT por completo antes de continuar.",
+            "Close Codex and ChatGPT completely before continuing."
+        )
     );
     Ok(())
 }
+fn logo() -> egui::IconData {
+    let image = image::load_from_memory(include_bytes!("../assets/icon.png"))
+        .expect("bundled icon")
+        .into_rgba8();
+    egui::IconData {
+        width: image.width(),
+        height: image.height(),
+        rgba: image.into_raw(),
+    }
+}
 fn main() -> eframe::Result<()> {
+    language::init();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_icon(logo())
             .with_inner_size([1150., 740.])
             .with_min_inner_size([840., 550.]),
         ..Default::default()
     };
     eframe::run_native(
-        "Traslado Codex 3.1  ·  Beta 5",
+        "Traslado Codex 3.1  ·  Beta 6",
         options,
         Box::new(|cc| Ok(Box::new(gui::App::new(cc)))),
     )

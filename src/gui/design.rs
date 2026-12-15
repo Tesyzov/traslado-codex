@@ -18,6 +18,13 @@ fn heavy(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
 }
 pub fn theme(ctx: &egui::Context) {
+    let logo = crate::logo();
+    let image = egui::ColorImage::from_rgba_unmultiplied(
+        [logo.width as usize, logo.height as usize],
+        &logo.rgba,
+    );
+    let tex = ctx.load_texture("brand", image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique("brand"), tex));
     let mut fonts = egui::FontDefinitions::default();
     for (family, file) in [
         ("regular", "segoeui.ttf"),
@@ -220,18 +227,15 @@ pub fn rail(ui: &mut Ui, current: usize) -> Option<usize> {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.), Sense::hover());
     let p = ui.painter();
     let a = r.left_center() + vec2(24., 0.);
-    p.rect_filled(
-        Rect::from_center_size(a, vec2(38., 38.)),
-        11,
-        C::from_rgb(83, 111, 255),
-    );
-    for d in [-1., 1.] {
-        trace(
-            p,
-            a,
-            &[(-9. * d, -5. * d), (9. * d, -5. * d), (4. * d, -10. * d)],
+    let texture = ui
+        .ctx()
+        .data_mut(|data| data.get_temp::<egui::TextureHandle>(egui::Id::unique("brand")));
+    if let Some(texture) = texture {
+        p.image(
+            texture.id(),
+            Rect::from_center_size(a, vec2(40., 40.)),
+            Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
             C::WHITE,
-            2.4,
         );
     }
     p.text(
@@ -241,19 +245,23 @@ pub fn rail(ui: &mut Ui, current: usize) -> Option<usize> {
         heavy(18.),
         C::WHITE,
     );
-    let compact = ui.available_height() < 535.;
+    let compact = ui.available_height() < 570.;
     ui.add_space(if compact { 5. } else { 22. });
     for (t, items) in [
         (
-            "MIGRACIÓN",
-            &[(5, "Inicio"), (0, "Crear copia"), (2, "Restaurar copia")][..],
+            tr("MIGRACIÓN", "MIGRATION"),
+            &[
+                (5, tr("Inicio", "Home")),
+                (0, tr("Crear copia", "Create backup")),
+                (2, tr("Restaurar copia", "Restore backup")),
+            ][..],
         ),
         (
-            "HERRAMIENTAS",
+            tr("HERRAMIENTAS", "TOOLS"),
             &[
-                (1, "Chats y carpetas"),
-                (3, "Rutas del código"),
-                (4, "Dependencias"),
+                (1, tr("Chats y carpetas", "Chats and folders")),
+                (3, tr("Rutas del código", "Code paths")),
+                (4, tr("Dependencias", "Dependencies")),
             ][..],
         ),
     ] {
@@ -267,7 +275,7 @@ pub fn rail(ui: &mut Ui, current: usize) -> Option<usize> {
         });
         for &(n, s) in items {
             let (r, resp) = ui.allocate_exact_size(
-                vec2(ui.available_width(), if compact { 34. } else { 43. }),
+                vec2(ui.available_width(), if compact { 29. } else { 43. }),
                 Sense::click(),
             );
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -304,8 +312,12 @@ pub fn rail(ui: &mut Ui, current: usize) -> Option<usize> {
         ui.add_space(if compact { 4. } else { 14. });
     }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        ui.label(T::new("   Versión 3.1  ·  Beta 5").size(12.).color(LIGHT));
-        ui.add_space(3.);
+        ui.label(
+            T::new(tr("   Versión 3.1  ·  Beta 6", "   Version 3.1  ·  Beta 6"))
+                .size(12.)
+                .color(LIGHT),
+        );
+        language::picker(ui);
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::click());
         if current == 6 || resp.hovered() {
             ui.painter().rect_filled(r, 9, C::from_rgb(36, 50, 83));
@@ -314,7 +326,7 @@ pub fn rail(ui: &mut Ui, current: usize) -> Option<usize> {
         ui.painter().text(
             r.left_center() + vec2(46., 0.),
             Align2::LEFT_CENTER,
-            "Guía y ayuda",
+            tr("Guía y ayuda", "Guide and help"),
             strong(15.),
             C::WHITE,
         );
@@ -411,7 +423,11 @@ fn option(ui: &mut Ui, dest: bool) -> bool {
     p.text(
         a,
         Align2::LEFT_TOP,
-        if dest { "PC NUEVO" } else { "PC ANTERIOR" },
+        if dest {
+            tr("PC NUEVO", "NEW PC")
+        } else {
+            tr("PC ANTERIOR", "OLD PC")
+        },
         strong(12.),
         color,
     );
@@ -419,17 +435,23 @@ fn option(ui: &mut Ui, dest: bool) -> bool {
         a + vec2(0., 20.),
         Align2::LEFT_TOP,
         if dest {
-            "Restaurar una copia"
+            tr("Restaurar una copia", "Restore a backup")
         } else {
-            "Crear una copia"
+            tr("Crear una copia", "Create a backup")
         },
         heavy(if w < 310. { 20. } else { 23. }),
         INK,
     );
     let text = if dest {
-        "Abre tu copia y elige dónde guardar los proyectos en este equipo."
+        tr(
+            "Abre tu copia y elige dónde guardar los proyectos en este equipo.",
+            "Open your backup and choose where to put your projects on this PC.",
+        )
     } else {
-        "Guarda tus chats, ajustes y proyectos en un archivo protegido con contraseña."
+        tr(
+            "Guarda tus chats, ajustes y proyectos en un archivo protegido con contraseña.",
+            "Save chats, settings and projects in a password-protected file.",
+        )
     };
     let galley = p.layout(
         text.to_owned(),
@@ -455,9 +477,9 @@ fn option(ui: &mut Ui, dest: bool) -> bool {
         b.center() - vec2(9., 0.),
         Align2::CENTER_CENTER,
         if dest {
-            "Elegir una copia"
+            tr("Elegir una copia", "Choose a backup")
         } else {
-            "Preparar mi copia"
+            tr("Preparar mi copia", "Prepare my backup")
         },
         strong(15.),
         C::WHITE,
@@ -481,9 +503,12 @@ fn option(ui: &mut Ui, dest: bool) -> bool {
 pub fn landing(ui: &mut Ui) -> Option<usize> {
     head(
         ui,
-        "ASISTENTE DE MIGRACIÓN",
-        "¿En qué equipo estás?",
-        "Elige el equipo que estás usando ahora. Te guiaremos paso a paso.",
+        tr("ASISTENTE DE MIGRACIÓN", "MIGRATION ASSISTANT"),
+        tr("¿En qué equipo estás?", "Which PC are you using?"),
+        tr(
+            "Elige el equipo que estás usando ahora. Te guiaremos paso a paso.",
+            "Choose the computer you are using now. We will guide you through each step.",
+        ),
     );
     let mut nav = None;
     ui.spacing_mut().item_spacing.x = 18.;
@@ -498,21 +523,30 @@ pub fn landing(ui: &mut Ui) -> Option<usize> {
     ui.add_space(16.);
     boxframe().show(ui, |ui| {
         ui.set_width(ui.available_width());
-        caption(ui, "Antes de empezar");
+        caption(ui, tr("Antes de empezar", "Before you start"));
         ui.add_space(4.);
         ui.columns(3, |cols| {
             for (i, (title, desc)) in [
                 (
-                    "Cierra Codex",
-                    "Cierra también ChatGPT antes de copiar o restaurar.",
+                    tr("Cierra Codex", "Close Codex"),
+                    tr(
+                        "Cierra también ChatGPT antes de copiar o restaurar.",
+                        "Close ChatGPT too before you back up or restore.",
+                    ),
                 ),
                 (
-                    "Prepara un disco",
-                    "Usa un disco externo con espacio para tus archivos.",
+                    tr("Prepara un disco", "Prepare a drive"),
+                    tr(
+                        "Usa un disco externo con espacio para tus archivos.",
+                        "Use an external drive with enough room for your files.",
+                    ),
                 ),
                 (
-                    "Guarda la clave",
-                    "La necesitarás para abrir la copia en el PC nuevo.",
+                    tr("Guarda la clave", "Save the password"),
+                    tr(
+                        "La necesitarás para abrir la copia en el PC nuevo.",
+                        "You will need it to open your backup on the new PC.",
+                    ),
                 ),
             ]
             .iter()

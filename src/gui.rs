@@ -70,15 +70,15 @@ fn secret(ui: &mut Ui, s: &mut String, h: &str) {
 }
 fn pick() -> Option<P> {
     FileDialog::new()
-        .add_filter("Copia cifrada", &["cmw"])
+        .add_filter(tr("Copia cifrada", "Encrypted backup"), &["cmw"])
         .pick_file()
 }
 fn pathrow(ui: &mut Ui, p: &Path) {
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("Abrir").clicked() {
+        if ui.small_button(tr("Abrir", "Open")).clicked() {
             open(p)
         }
-        if ui.small_button("Copiar ruta").clicked() {
+        if ui.small_button(tr("Copiar ruta", "Copy path")).clicked() {
             ui.ctx().copy_text(txt(p))
         }
         ui.label(txt(p));
@@ -104,7 +104,10 @@ impl App {
             vec![]
         } else {
             profile::inventory(&home()).unwrap_or_else(|e| {
-                message = format!("Sin inventario local. Puedes restaurar una copia. {e}");
+                message = bi!(
+                    "Sin inventario local. Puedes restaurar una copia. {e}",
+                    "No local chat list available. You can restore a backup. {e}"
+                );
                 vec![]
             })
         };
@@ -143,7 +146,7 @@ impl App {
     }
     fn launch(&mut self, f: impl FnOnce(Log) -> Result<Done> + Send + 'static) {
         let l = self.status.clone();
-        log(&l, "Preparando…");
+        log(&l, tr("Preparando…", "Getting ready…"));
         self.job = Some(std::thread::spawn(move || f(l)));
     }
     fn selected(&self) -> Vec<P> {
@@ -158,7 +161,11 @@ impl App {
     fn include(&mut self, p: P) {
         self.analyzed = false;
         if !safe(&p) || !p.is_dir() {
-            self.message = "Carpeta no disponible o protegida.".into();
+            self.message = tr(
+                "Carpeta no disponible o protegida.",
+                "This folder is unavailable or protected.",
+            )
+            .into();
             return;
         }
         if let Some(row) = self.roots.iter_mut().find(|(x, _)| x == &p) {
@@ -204,8 +211,9 @@ impl App {
                     }
                 }
                 self.folder_filter.clear();
-                self.message = format!(
+                self.message = bi!(
                     "Nuevos proyectos encontrados   {}. Marca los que quieras incluir.",
+                    "New projects found   {}. Select the ones you want to include.",
                     self.roots.len() - n
                 )
             }
@@ -241,15 +249,18 @@ impl App {
                 self.step = 0;
                 self.analyzed = r.is_ok();
                 self.page = 3;
-                self.message = format!(
+                self.message = bi!(
                     "Restauración terminada. {} conflictos sin sobrescribir. {}\n{}",
+                    "Restore complete. {} conflicts left untouched. {}\n{}",
                     self.excluded.len(),
                     txt(&self.dir),
                     res.warnings.join("\n")
                 );
                 match r {
                     Ok(a) => self.report = a,
-                    Err(e) => self.message.push_str(&format!("\nAnálisis pendiente: {e}")),
+                    Err(e) => self
+                        .message
+                        .push_str(&bi!("\nAnálisis pendiente: {e}", "\nAnalysis pending. {e}")),
                 }
             }
         }
@@ -257,33 +268,44 @@ impl App {
     fn backup(&mut self, ui: &mut Ui) {
         head(
             ui,
-            "PC ANTERIOR",
-            "Crear una copia",
-            "Prepara un archivo cifrado para llevar tus chats y proyectos al otro equipo.",
+            tr("PC ANTERIOR", "OLD PC"),
+            tr("Crear una copia", "Create a backup"),
+            tr(
+                "Prepara un archivo cifrado para llevar tus chats y proyectos al otro equipo.",
+                "Save your chats and projects in an encrypted file to take to your new PC.",
+            ),
         );
-        steps(ui, self.step, &["Contenido", "Protección", "Resumen"]);
+        steps(
+            ui,
+            self.step,
+            &[
+                tr("Contenido", "Contents"),
+                tr("Protección", "Protection"),
+                tr("Resumen", "Summary"),
+            ],
+        );
         let ps = self.selected();
         match self.step {
             0 => {
                 boxframe().show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    caption(ui, format!("Chats locales   {}      ·      Carpetas seleccionadas   {}", self.chats.len(), ps.len()));
-                    small(ui, "El perfil de Codex guarda tus conversaciones y ajustes. Marca también los proyectos que quieras llevar. Cada carpeta incluye todas sus subcarpetas.");
+                    caption(ui, bi!("Chats locales   {}      ·      Carpetas seleccionadas   {}", "Local chats   {}      ·      Selected folders   {}", self.chats.len(), ps.len()));
+                    small(ui, tr("El perfil de Codex guarda tus conversaciones y ajustes. Marca también los proyectos que quieras llevar. Cada carpeta incluye todas sus subcarpetas.", "Your Codex profile contains your chats and settings. Select the projects you want to take with you. Each folder includes all its subfolders."));
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("+ Añadir carpeta").clicked() {
+                        if ui.button(tr("+ Añadir carpeta", "+ Add folder")).clicked() {
                             if let Some(p) = FileDialog::new().pick_folder() {
                                 self.include(p);
                                 self.folder_filter.clear()
                             }
                         }
-                        if ui.button("Buscar proyectos").clicked() {
+                        if ui.button(tr("Buscar proyectos", "Find projects")).clicked() {
                             self.launch(|l| Ok(Done::Found(audit::search(&l))))
                         }
-                        if ui.button("Ver carpetas por chat").clicked() {
+                        if ui.button(tr("Ver carpetas por chat", "View folders by chat")).clicked() {
                             self.page = 1
                         }
                     });
-                    ui.add(egui::TextEdit::singleline(&mut self.folder_filter).hint_text("Filtrar por nombre o ubicación").desired_width(f32::INFINITY));
+                    ui.add(egui::TextEdit::singleline(&mut self.folder_filter).hint_text(tr("Filtrar por nombre o ubicación", "Filter by name or location")).desired_width(f32::INFINITY));
                     let f = self.folder_filter.to_lowercase();
                     let mut shown = false;
                     ScrollArea::vertical().max_height((ui.available_height() - 125.).clamp(130., 380.)).id_salt("roots").show(ui, |ui| {
@@ -297,53 +319,59 @@ impl App {
                             ui.horizontal_wrapped(|ui| {
                                 if parent {
                                     ui.add_enabled(false, egui::Checkbox::new(&mut true, ""));
-                                    tag(ui, "Incluida en otra carpeta");
+                                    tag(ui, tr("Incluida en otra carpeta", "Included in a parent folder"));
                                 } else {
                                     if ui.add_enabled(*p != home(), egui::Checkbox::new(on, "")).changed() {
                                         self.analyzed = false;
                                     }
                                     if *p == home() {
-                                        tag(ui, "Perfil de Codex");
+                                        tag(ui, tr("Perfil de Codex", "Codex profile"));
                                     }
                                 }
-                                if ui.small_button("Abrir").clicked() {
+                                if ui.small_button(tr("Abrir", "Open")).clicked() {
                                     open(p)
                                 }
                                 ui.label(txt(p));
                             });
                         }
                         if !shown {
-                            small(ui, "No hay carpetas que coincidan. Cambia el filtro o añade una carpeta.");
+                            small(ui, tr("No hay carpetas que coincidan. Cambia el filtro o añade una carpeta.", "No matching folders. Change the filter or add a folder."));
                         }
                     });
                 });
                 ui.horizontal_wrapped(|ui| {
                     if action(
                         ui,
-                        "Continuar",
+                        tr("Continuar", "Continue"),
                         BLUE,
                         ps.contains(&home()) && home().is_dir(),
                     ) {
                         self.step = 1
                     }
-                    if ui.button("Analizar código y paquetes").clicked() {
+                    if ui
+                        .button(tr("Analizar código y paquetes", "Scan code and packages"))
+                        .clicked()
+                    {
                         self.review()
                     }
                 });
                 if !home().is_dir() {
                     ui.colored_label(
                         WARN,
-                        "No se encontró el perfil local. En el PC nuevo elige Restaurar copia.",
+                        tr(
+                            "No se encontró el perfil local. En el PC nuevo elige Restaurar copia.",
+                            "No local profile found. On your new PC, choose Restore backup.",
+                        ),
                     );
                 }
             }
             1 => {
                 boxframe().show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    caption(ui, "¿Dónde quieres guardar la copia?");
-                    small(ui, "Elige un archivo nuevo en un disco con espacio suficiente, fuera de las carpetas que vas a copiar.");
-                    if ui.button("Elegir ubicación…").clicked() {
-                        if let Some(p) = FileDialog::new().set_file_name(format!("Codex-{}.cmw", now())).add_filter("Copia cifrada", &["cmw"]).save_file() {
+                    caption(ui, tr("¿Dónde quieres guardar la copia?", "Where should we save your backup?"));
+                    small(ui, tr("Elige un archivo nuevo en un disco con espacio suficiente, fuera de las carpetas que vas a copiar.", "Choose a new file on a drive with enough space, outside the folders you are backing up."));
+                    if ui.button(tr("Elegir ubicación…", "Choose location…")).clicked() {
+                        if let Some(p) = FileDialog::new().set_file_name(format!("Codex-{}.cmw", now())).add_filter(tr("Copia cifrada", "Encrypted backup"), &["cmw"]).save_file() {
                             self.output = p
                         }
                     }
@@ -351,31 +379,31 @@ impl App {
                         pathrow(ui, &self.output)
                     }
                     ui.separator();
-                    caption(ui, "Crea una contraseña para la copia");
-                    small(ui, "Usa al menos 12 caracteres. Guárdala por separado. Sin ella no podrás recuperar tus archivos.");
+                    caption(ui, tr("Crea una contraseña para la copia", "Create a backup password"));
+                    small(ui, tr("Usa al menos 12 caracteres. Guárdala por separado. Sin ella no podrás recuperar tus archivos.", "Use at least 12 characters. Store the password separately. You cannot recover your files without it."));
                     ui.horizontal_wrapped(|ui| {
-                        secret(ui, &mut self.password, "Nueva contraseña");
-                        secret(ui, &mut self.repeat, "Repetir contraseña");
+                        secret(ui, &mut self.password, tr("Nueva contraseña", "New password"));
+                        secret(ui, &mut self.repeat, tr("Repetir contraseña", "Repeat password"));
                     });
                     if self.password.chars().count() < 12 {
-                        small(ui, format!("{} de 12 caracteres como mínimo", self.password.chars().count()));
+                        small(ui, bi!("{} de 12 caracteres como mínimo", "{} of 12 characters required", self.password.chars().count()));
                     } else if self.password != self.repeat {
-                        ui.colored_label(WARN, "Las contraseñas aún no coinciden.");
+                        ui.colored_label(WARN, tr("Las contraseñas aún no coinciden.", "Passwords do not match yet."));
                     } else {
-                        tag(ui, "Las contraseñas coinciden")
+                        tag(ui, tr("Las contraseñas coinciden", "Passwords match"))
                     }
                     if self.appserv {
                         ui.separator();
-                        egui::CollapsingHeader::new("Opciones avanzadas de servidor").show(ui, |ui| {
-                            small(ui, "Solo si tus proyectos usan bases de datos locales de AppServ. Puedes continuar sin esta opción.");
-                            ui.checkbox(&mut self.sql, "Copiar las bases MySQL y la configuración de AppServ");
+                        egui::CollapsingHeader::new(tr("Opciones avanzadas de servidor", "Advanced server options")).show(ui, |ui| {
+                            small(ui, tr("Solo si tus proyectos usan bases de datos locales de AppServ. Puedes continuar sin esta opción.", "Only for projects with local AppServ databases. You can skip this option."));
+                            ui.checkbox(&mut self.sql, tr("Copiar las bases MySQL y la configuración de AppServ", "Include MySQL databases and AppServ settings"));
                         });
                         if self.sql {
-                            small(ui, "Solo para proyectos con un servidor AppServ local. Introduce los datos de MySQL.");
+                            small(ui, tr("Solo para proyectos con un servidor AppServ local. Introduce los datos de MySQL.", "Enter the MySQL credentials for your local AppServ server."));
                             ui.horizontal_wrapped(|ui| {
-                                ui.label("Cuenta");
+                                ui.label(tr("Cuenta", "Account"));
                                 ui.text_edit_singleline(&mut self.login);
-                                secret(ui, &mut self.secret, "Clave MySQL");
+                                secret(ui, &mut self.secret, tr("Clave MySQL", "MySQL password"));
                             });
                         }
                     }
@@ -386,16 +414,19 @@ impl App {
                 if self.output.is_absolute() && !valid {
                     ui.colored_label(
                         WARN,
-                        "Elige otro nombre o una ubicación fuera de la selección.",
+                        tr(
+                            "Elige otro nombre o una ubicación fuera de la selección.",
+                            "Choose a different name or a location outside the selected folders.",
+                        ),
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Atrás").clicked() {
+                    if ui.button(tr("Atrás", "Back")).clicked() {
                         self.step = 0
                     }
                     if action(
                         ui,
-                        "Revisar copia",
+                        tr("Revisar copia", "Review backup"),
                         BLUE,
                         valid
                             && self.password == self.repeat
@@ -408,10 +439,10 @@ impl App {
             _ => {
                 boxframe().show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    caption(ui, "Archivo de destino");
+                    caption(ui, tr("Archivo de destino", "Backup file"));
                     pathrow(ui, &self.output);
                     ui.separator();
-                    caption(ui, format!("Carpetas completas   {}", ps.len()));
+                    caption(ui, bi!("Carpetas completas   {}", "Complete folders   {}", ps.len()));
                     ScrollArea::vertical().max_height(190.).show(ui, |ui| {
                         for p in ps {
                             ui.label(txt(&p));
@@ -420,16 +451,16 @@ impl App {
                     if self.sql {
                         small(
                             ui,
-                            "Incluye las bases de datos de MySQL y la configuración de AppServ.",
+                            tr("Incluye las bases de datos de MySQL y la configuración de AppServ.", "Includes MySQL databases and AppServ settings."),
                         )
                     }
                 });
-                small(ui, "Cierra Codex y ChatGPT. En el siguiente paso podrás comprobar las referencias ausentes antes de confirmar.");
+                small(ui, tr("Cierra Codex y ChatGPT. En el siguiente paso podrás comprobar las referencias ausentes antes de confirmar.", "Close Codex and ChatGPT. You can review missing references before confirming the backup."));
                 ui.horizontal(|ui| {
-                    if ui.button("Atrás").clicked() {
+                    if ui.button(tr("Atrás", "Back")).clicked() {
                         self.step = 1
                     }
-                    if primary(ui, "Crear copia de seguridad") {
+                    if primary(ui, tr("Crear copia de seguridad", "Create backup")) {
                         self.confirm = 1
                     }
                 });
@@ -439,21 +470,27 @@ impl App {
     fn restore(&mut self, ui: &mut Ui) {
         head(
             ui,
-            "PC NUEVO",
-            "Restaurar una copia",
-            "Abre el archivo del PC anterior y revisa dónde quedará cada proyecto.",
+            tr("PC NUEVO", "NEW PC"),
+            tr("Restaurar una copia", "Restore a backup"),
+            tr(
+                "Abre el archivo del PC anterior y revisa dónde quedará cada proyecto.",
+                "Open the backup from your old PC and review where each project will go.",
+            ),
         );
         steps(
             ui,
             usize::from(self.info.is_some()),
-            &["Abrir copia", "Revisar destinos"],
+            &[
+                tr("Abrir copia", "Open backup"),
+                tr("Revisar destinos", "Review destinations"),
+            ],
         );
         if self.info.is_none() {
             boxframe().show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                caption(ui, "Selecciona tu archivo .cmw");
-                small(ui, "Busca la copia cifrada que creaste en el otro PC. Usa solo copias de confianza.");
-                if ui.button("Elegir copia…").clicked() {
+                caption(ui, tr("Selecciona tu archivo .cmw", "Select your .cmw file"));
+                small(ui, tr("Busca la copia cifrada que creaste en el otro PC. Usa solo copias de confianza.", "Locate the encrypted backup you made on your old PC. Only use backups you trust."));
+                if ui.button(tr("Elegir copia…", "Choose backup…")).clicked() {
                     if let Some(p) = pick() {
                         self.input = p;
                         self.key_restore.clear();
@@ -464,31 +501,34 @@ impl App {
                     pathrow(ui, &self.input)
                 }
                 ui.separator();
-                caption(ui, "Contraseña de la copia");
-                secret(ui, &mut self.key_restore, "Introduce la contraseña");
+                caption(ui, tr("Contraseña de la copia", "Backup password"));
+                secret(ui, &mut self.key_restore, tr("Introduce la contraseña", "Enter password"));
                 let ready = self.input.is_file() && !self.key_restore.is_empty();
                 ui.horizontal_wrapped(|ui| {
-                    if action(ui, "Revisar destinos", GREEN, ready) {
+                    if action(ui, tr("Revisar destinos", "Review destinations"), GREEN, ready) {
                         let p = self.input.clone();
                         let pw = self.key_restore.clone();
                         self.selected = usize::MAX;
                         self.search.clear();
                         self.launch(move |_| Ok(Done::Plan(archive::header(&p, &pw)?)))
                     }
-                    if action(ui, "Verificar archivo", BLUE, ready) {
+                    if action(ui, tr("Verificar archivo", "Verify file"), BLUE, ready) {
                         let p = self.input.clone();
                         let pw = self.key_restore.clone();
                         self.launch(move |l| {
                             let (_, n, notes) = archive::read(&p, &pw, None, &l)?;
-                            Ok(Done::Text(format!("{n} archivos verificados.\n{}", notes.join("\n"))))
+                            Ok(Done::Text(bi!("{n} archivos verificados.\n{}", "{n} files verified.\n{}", notes.join("\n"))))
                         })
                     }
                 });
-                small(ui, "Revisar destinos muestra las carpetas sin restaurarlas. Verificar archivo comprueba toda la copia y puede tardar.");
+                small(ui, tr("Revisar destinos muestra las carpetas sin restaurarlas. Verificar archivo comprueba toda la copia y puede tardar.", "Review destinations previews the folders without restoring them. Verify file checks the entire backup and may take some time."));
             });
             return;
         }
-        if ui.button("Atrás · Cambiar archivo").clicked() {
+        if ui
+            .button(tr("Atrás · Cambiar archivo", "Back · Change file"))
+            .clicked()
+        {
             self.analyzed = false;
             self.info = None;
             self.pairs.clear();
@@ -499,23 +539,35 @@ impl App {
         if let Some(info) = &self.info {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .button(format!("Ver {} chats y sus rutas", info.chats.len()))
+                    .button(bi!(
+                        "Ver {} chats y sus rutas",
+                        "View {} chats and paths",
+                        info.chats.len()
+                    ))
                     .clicked()
                 {
                     self.page = 1
                 }
-                if ui.button("Restablecer destinos").clicked() {
+                if ui
+                    .button(tr("Restablecer destinos", "Reset destinations"))
+                    .clicked()
+                {
                     self.pairs = info.pairs()
                 }
                 let check = archive::validate(info, &self.pairs);
-                if action(ui, "Restaurar y analizar", GREEN, check.is_ok()) {
+                if action(
+                    ui,
+                    tr("Restaurar y analizar", "Restore and scan"),
+                    GREEN,
+                    check.is_ok(),
+                ) {
                     self.confirm = 2
                 }
                 if let Err(e) = check {
                     ui.colored_label(WARN, e.to_string());
                 }
             });
-            small(ui, "El perfil se adapta a tu cuenta de Windows. Para cada proyecto elige su carpeta final, separada de las demás. Cierra Codex y ChatGPT antes de confirmar.");
+            small(ui, tr("El perfil se adapta a tu cuenta de Windows. Para cada proyecto elige su carpeta final, separada de las demás. Cierra Codex y ChatGPT antes de confirmar.", "Your profile will use your current Windows account. Choose separate destination folders for each project. Close Codex and ChatGPT before confirming."));
             let mut sub = Set::new();
             for c in &info.chats {
                 for (p, k) in &c.paths {
@@ -530,21 +582,28 @@ impl App {
             }
             ScrollArea::vertical().show(ui, |ui| {
                 for (a, b) in &mut self.pairs[1..] {
-                    caption(ui, format!("Antes   ·   {}", txt(a)));
+                    caption(ui, bi!("Antes   ·   {}", "Old PC   ·   {}", txt(a)));
                     ui.horizontal_wrapped(|ui| {
-                        if a != &info.home && ui.button("Cambiar destino").clicked() {
+                        if a != &info.home
+                            && ui
+                                .button(tr("Cambiar destino", "Change destination"))
+                                .clicked()
+                        {
                             if let Some(q) = FileDialog::new().pick_folder() {
                                 *b = q
                             }
                         }
-                        tag(ui, "Ahora");
+                        tag(ui, tr("Ahora", "New PC"));
                         pathrow(ui, b);
                     });
                     ui.separator();
                 }
                 for p in sub {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Separar proyecto").clicked() {
+                        if ui
+                            .button(tr("Separar proyecto", "Move project separately"))
+                            .clicked()
+                        {
                             if let Some(q) = FileDialog::new().pick_folder() {
                                 self.pairs.push((p.clone(), q))
                             }
@@ -618,16 +677,27 @@ impl eframe::App for App {
         if self.job.as_ref().is_some_and(|j| j.is_finished()) {
             match self.job.take().unwrap().join() {
                 Ok(Ok(d)) => self.done(d),
-                Ok(Err(e)) => self.message = format!("No se completó la operación. {e:#}"),
-                Err(_) => self.message = "Operación interrumpida. Revisa el registro.".into(),
+                Ok(Err(e)) => {
+                    self.message = bi!(
+                        "No se completó la operación. {e:#}",
+                        "The operation did not finish. {e:#}"
+                    )
+                }
+                Err(_) => {
+                    self.message = tr(
+                        "Operación interrumpida. Revisa el registro.",
+                        "Operation interrupted. Check the log.",
+                    )
+                    .into()
+                }
             }
         }
         let busy = self.job.is_some();
         if !busy && (self.interrupted || recovery::pending()) {
             egui::CentralPanel::default().show(root, |ui| {
-                ui.heading("Restauración interrumpida");
-                ui.label("Cierra Codex y ChatGPT antes de continuar. Se comprobará el perfil activo. Si falta y se conservó el anterior, volverá a colocarse en su sitio. Los archivos completos de proyecto se conservarán. Si la migración quedó incompleta tendrás que repetirla.");
-                if primary(ui, "Comprobar y recuperar perfil") {
+                language::picker(ui);ui.heading(tr("Restauración interrumpida", "Restore interrupted"));
+                ui.label(tr("Cierra Codex y ChatGPT antes de continuar. Se comprobará el perfil activo. Si falta y se conservó el anterior, volverá a colocarse en su sitio. Los archivos completos de proyecto se conservarán. Si la migración quedó incompleta tendrás que repetirla.", "Close Codex and ChatGPT first. We will check your active profile and put the previous one back if the active one is missing and a previous copy is available. Completed project files will be kept. Repeat the restore if the migration did not finish."));
+                if primary(ui, tr("Comprobar y recuperar perfil", "Check and recover profile")) {
                     match recovery::recover() {
                         Ok(msg) => {
                             self.message = msg;
@@ -643,7 +713,7 @@ impl eframe::App for App {
                             self.confirm = 0;
                             self.selected = usize::MAX;
                         }
-                        Err(e) => self.message = format!("Recuperación pendiente. {e:#}"),
+                        Err(e) => self.message = bi!("Recuperación pendiente. {e:#}", "Recovery pending. {e:#}"),
                     }
                 }
                 ui.label(&self.message);
@@ -686,15 +756,15 @@ impl eframe::App for App {
                 ui.disable()
             }
             ScrollArea::vertical().id_salt((self.page, self.step, self.info.is_some())).auto_shrink([false, false]).show(ui, |ui| {
-                if !(matches!(self.page, 5..=7) || (self.page == 2 && self.message.starts_with("Sin inventario local"))) && (!self.message.is_empty() || self.dir.is_absolute()) {
+                if !(matches!(self.page, 5..=7) || (self.page == 2 && (self.message.starts_with("Sin inventario local")||self.message.starts_with("No local chat list")))) && (!self.message.is_empty() || self.dir.is_absolute()) {
                     boxframe().show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        if self.dir.is_absolute() && ui.button("Abrir informes y recuperación").clicked() {
+                        if self.dir.is_absolute() && ui.button(tr("Abrir informes y recuperación", "Open reports and recovery folder")).clicked() {
                             open(&self.dir)
                         }
                         if !self.message.is_empty() {
                             ui.horizontal_top(|ui| {
-                                if ui.small_button("Cerrar").clicked() {
+                                if ui.small_button(tr("Cerrar", "Dismiss")).clicked() {
                                     self.message.clear()
                                 }
                                 ScrollArea::vertical().id_salt("msg").max_height(85.).show(ui, |ui| {
@@ -721,12 +791,12 @@ impl eframe::App for App {
                         }
                     }
                     6 => {
-                        head(ui, "AYUDA", "Guía de migración", "Conserva el PC anterior y la copia hasta comprobar que todo funciona.");
+                        head(ui, tr("AYUDA", "HELP"), tr("Guía de migración", "Migration guide"), tr("Conserva el PC anterior y la copia hasta comprobar que todo funciona.", "Keep your old PC and backup until you have checked that everything works."));
                         for (title, body) in [
-                            ("1   Crear la copia en el PC anterior", "Cierra Codex y ChatGPT. Revisa Chats y carpetas y añade proyectos externos. Guarda el archivo .cmw en un disco externo. Puede contener datos privados. Conserva la contraseña por separado."),
-                            ("2   Restaurar en el PC nuevo", "Instala Codex y ciérralo. Conecta el disco y abre la copia. Verifica sus archivos y revisa los destinos. El perfil anterior se guarda aparte. Los historiales no se mezclan."),
-                            ("3   Revisar tus proyectos", "Abre Codex y comprueba chats, fijados y proyectos. Rutas del código permite cambiar ubicaciones antiguas. Dependencias ayuda a instalar paquetes. Revisa cada cambio y prueba tus programas."),
-                            ("Si la migración se interrumpe", "No borres los archivos originales. Si la copia quedó incompleta, crea otra con un nombre nuevo. Si la restauración se interrumpió, vuelve a abrir esta aplicación y sigue las indicaciones de recuperación."),
+                            (tr("1   Crear la copia en el PC anterior", "1   Back up your old PC"), tr("Cierra Codex y ChatGPT. Revisa Chats y carpetas y añade proyectos externos. Guarda el archivo .cmw en un disco externo. Puede contener datos privados. Conserva la contraseña por separado.", "Close Codex and ChatGPT. Review Chats and folders and add external projects. Save the .cmw file to an external drive. It may contain private data. Store your password separately.")),
+                            (tr("2   Restaurar en el PC nuevo", "2   Restore on your new PC"), tr("Instala Codex y ciérralo. Conecta el disco y abre la copia. Verifica sus archivos y revisa los destinos. El perfil anterior se guarda aparte. Los historiales no se mezclan.", "Install Codex and close it. Connect your drive and open the backup. Verify the files and review their destinations. The previous profile is kept separately. Chat histories are not merged.")),
+                            (tr("3   Revisar tus proyectos", "3   Check your projects"), tr("Abre Codex y comprueba chats, fijados y proyectos. Rutas del código permite cambiar ubicaciones antiguas. Dependencias ayuda a instalar paquetes. Revisa cada cambio y prueba tus programas.", "Open Codex and check chats, pins and projects. Code paths helps you update old locations. Dependencies helps you install packages. Review each change and test your programs.")),
+                            (tr("Si la migración se interrumpe", "If the migration is interrupted"), tr("No borres los archivos originales. Si la copia quedó incompleta, crea otra con un nombre nuevo. Si la restauración se interrumpió, vuelve a abrir esta aplicación y sigue las indicaciones de recuperación.", "Keep your original files. If the backup was interrupted, create another one with a new name. If the restore was interrupted, reopen this app and follow the recovery instructions.")),
                         ] {
                             boxframe().show(ui, |ui| {
                                 ui.set_width(ui.available_width());
@@ -736,12 +806,12 @@ impl eframe::App for App {
                         }
                     }
                     7 => {
-                        head(ui, "PC ANTERIOR", "Copia creada", "Lleva el archivo .cmw al otro PC y elige Restaurar copia. Conserva también la contraseña.");
+                        head(ui, tr("PC ANTERIOR", "OLD PC"), tr("Copia creada", "Backup created"), tr("Lleva el archivo .cmw al otro PC y elige Restaurar copia. Conserva también la contraseña.", "Take the .cmw file to your new PC and choose Restore backup. Keep your password safe."));
                         boxframe().show(ui, |ui| {
                             pathrow(ui, &self.output);
                             ui.label(&self.message);
                         });
-                        if primary(ui, "Volver al inicio") {
+                        if primary(ui, tr("Volver al inicio", "Back to home")) {
                             self.page = 5;
                             self.message.clear();
                             self.output.clear();
@@ -752,7 +822,7 @@ impl eframe::App for App {
             });
         });
         if busy {
-            egui::Window::new("Operación en curso")
+            egui::Window::new(tr("Operación en curso", "Operation in progress"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
@@ -760,32 +830,35 @@ impl eframe::App for App {
                 .show(ctx, |ui| {
                     ui.spinner();
                     ui.label(self.status.lock().unwrap().clone());
-                    small(ui, "Mantén el equipo encendido y el disco conectado.");
+                    small(
+                        ui,
+                        tr(
+                            "Mantén el equipo encendido y el disco conectado.",
+                            "Keep your PC on and your drive connected.",
+                        ),
+                    );
                 });
         }
         if self.confirm > 0 {
             let n = self.confirm;
-            egui::Window::new("Confirmar operación").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0., 0.]).default_width(560.).show(ctx, |ui| {
+            egui::Window::new(tr("Confirmar operación", "Confirm operation")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0., 0.]).default_width(560.).show(ctx, |ui| {
                 let t = match n {
                     1 => {
                         let ps = self.selected();
                         let gaps: Set<_> = self.chats.iter().flat_map(|c| &c.paths).filter(|(p, _)| !p.exists() || !ps.iter().any(|r| under(p, r))).map(|(p, _)| txt(p)).collect();
-                        format!(
-                            "Carpetas completas seleccionadas   {}. Pueden contener archivos privados y claves.{}\n{} referencias fuera de la selección o ausentes.\n{}\n\nGuardar en {}",
+                        bi!("Carpetas completas seleccionadas   {}. Pueden contener archivos privados y claves.{}\n{} referencias fuera de la selección o ausentes.\n{}\n\nGuardar en {}", "Complete folders selected   {}. These may contain private files and secrets.{}\n{} missing references or locations outside the selection.\n{}\n\nSave to {}",
                             ps.len(),
-                            if self.sql { " Se incluirá MySQL." } else { "" },
+                            if self.sql { tr(" Se incluirá MySQL.", " MySQL will be included.") } else { "" },
                             gaps.len(),
                             gaps.into_iter().take(7).collect::<Vec<_>>().join("\n"),
                             txt(&self.output)
                         )
                     }
-                    2 => "El perfil actual quedará guardado por separado. No se fusionan historiales. Los archivos en conflicto no se reemplazan. Se analizará el código sin modificarlo. Usa solo tu propio respaldo.".into(),
-                    3 => format!(
-                        "Se modificarán los archivos seleccionados en ESTE equipo. Se guardarán los originales antes de reemplazar coincidencias de texto. Revisa rutas y sintaxis después.\n\n{}",
+                    2 => tr("El perfil actual quedará guardado por separado. No se fusionan historiales. Los archivos en conflicto no se reemplazan. Se analizará el código sin modificarlo. Usa solo tu propio respaldo.", "Your current profile will be kept separately. Histories will not be merged. Conflicting files will not be overwritten. Code will be scanned without changing it. Only use your own backup.").into(),
+                    3 => bi!("Se modificarán los archivos seleccionados en ESTE equipo. Se guardarán los originales antes de reemplazar coincidencias de texto. Revisa rutas y sintaxis después.\n\n{}", "Selected files on THIS computer will change. Originals will be saved before replacing matching text. Check the paths and syntax afterwards.\n\n{}",
                         self.report.fixes.iter().filter(|x| x.chosen).map(|x| format!("{} → {}", x.from, x.to)).collect::<Vec<_>>().join("\n")
                     ),
-                    _ => format!(
-                        "Los gestores pueden descargar paquetes, modificar archivos y ejecutar código de terceros. Continúa solo con proyectos de confianza. Si se instala una herramienta, reinicia la aplicación y repite el diagnóstico.\n\n{}",
+                    _ => bi!("Los gestores pueden descargar paquetes, modificar archivos y ejecutar código de terceros. Continúa solo con proyectos de confianza. Si se instala una herramienta, reinicia la aplicación y repite el diagnóstico.\n\n{}", "Package managers may download software, modify files and execute third-party code. Only continue with trusted projects. If you install a tool, restart this app and scan again.\n\n{}",
                         self.report.projects.iter().filter(|x| x.chosen).map(|x| format!("{}\n{}", txt(&x.file), x.plan.iter().map(|a| a.join(" ")).collect::<Vec<_>>().join("\n"))).collect::<Vec<_>>().join("\n")
                     ),
                 };
@@ -793,16 +866,16 @@ impl eframe::App for App {
                     ui.label(t);
                 });
                 ui.horizontal(|ui| {
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(tr("Cancelar", "Cancel")).clicked() {
                         self.confirm = 0
                     }
                     if primary(
                         ui,
                         match n {
-                            1 => "Crear copia",
-                            2 => "Restaurar en este PC",
-                            3 => "Aplicar cambios",
-                            _ => "Instalar selección",
+                            1 => tr("Crear copia", "Create backup"),
+                            2 => tr("Restaurar en este PC", "Restore on this PC"),
+                            3 => tr("Aplicar cambios", "Apply changes"),
+                            _ => tr("Instalar selección", "Install selected"),
                         },
                     ) {
                         self.confirm = 0;

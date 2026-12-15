@@ -9,10 +9,16 @@ extern "system" {
     fn MoveFileExW(src: *const u16, dst: *const u16, flags: u32) -> i32;
 }
 fn wide(p: &Path) -> Result<Vec<u16>> {
-    ensure!(p.is_absolute(), "Se requiere una ruta absoluta");
+    ensure!(
+        p.is_absolute(),
+        tr(
+            "Se requiere una ruta absoluta",
+            "An absolute path is required"
+        )
+    );
     let p = std::path::absolute(p)?;
     let mut v: Vec<u16> = p.as_os_str().encode_wide().collect();
-    ensure!(!v.contains(&0), "Ruta no válida");
+    ensure!(!v.contains(&0), tr("Ruta no válida", "Invalid path"));
     if !v.starts_with(&[92, 92]) {
         v.splice(0..0, [92, 92, 63, 92]);
     }
@@ -37,7 +43,13 @@ pub fn pending() -> bool {
 }
 pub fn lock() -> Result<File> {
     let p = user().join(".traslado-codex.lock");
-    ensure!(!linked(&p), "No se admite un bloqueo enlazado");
+    ensure!(
+        !linked(&p),
+        tr(
+            "No se admite un bloqueo enlazado",
+            "Linked lock files are not supported"
+        )
+    );
     File::options()
         .create(true)
         .truncate(false)
@@ -46,7 +58,10 @@ pub fn lock() -> Result<File> {
         .share_mode(0)
         .custom_flags(0x00200000)
         .open(p)
-        .context("Otra operación está activa o no se puede bloquear el perfil")
+        .context(tr(
+            "Otra operación está activa o no se puede bloquear el perfil",
+            "Another operation is running or the profile could not be locked",
+        ))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -58,7 +73,7 @@ pub fn begin(dir: &Path) -> Result<()> {
     let note = Pending {
         folder: dir
             .file_name()
-            .context("Directorio no válido")?
+            .context(tr("Directorio no válido", "Invalid directory"))?
             .to_string_lossy()
             .into(),
         previous: home().try_exists()?,
@@ -86,33 +101,46 @@ pub fn finish(dir: &Path, normal: bool) -> Result<()> {
 pub fn recover() -> Result<String> {
     let _guard = lock()?;
     if !pending() {
-        return Ok("No hay recuperación pendiente.".into());
+        return Ok(tr("No hay recuperación pendiente.", "No recovery pending.").into());
     }
     idle()?;
     ensure!(
         !linked(&marker()) && marker().metadata()?.len() < 512,
-        "Registro de recuperación no válido"
+        tr("Registro de recuperación no válido", "Invalid recovery log")
     );
     let note: Pending = serde_json::from_slice(&fs::read(marker())?)?;
     ensure!(
         Regex::new(r"^Migracion-Codex-[0-9]{1,20}-[a-f0-9]{8}$")?.is_match(&note.folder),
-        "Nombre de recuperación no válido"
+        tr("Nombre de recuperación no válido", "Invalid recovery name")
     );
     let dir = user().join(&note.folder);
     let prev = dir.join("Codex-anterior");
     ensure!(
         dir.is_dir() && ![&dir, &prev, &home()].iter().any(|p| linked(p)),
-        "Directorio ausente o enlazado"
+        tr(
+            "Directorio ausente o enlazado",
+            "Missing or linked directory"
+        )
     );
-    let mut msg = "El perfil anterior se conservó. Repite la restauración con la misma copia.";
+    let mut msg = tr(
+        "El perfil anterior se conservó. Repite la restauración con la misma copia.",
+        "Previous profile preserved. Repeat the restore using the same backup.",
+    );
     if prev.try_exists()? && !home().try_exists()? {
         ensure!(
             note.previous && prev.is_dir(),
-            "Perfil inesperado. Revisa {}",
-            txt(&dir)
+            "{}",
+            bi!(
+                "Perfil inesperado. Revisa {}",
+                "Unexpected profile. Check {}",
+                txt(&dir)
+            )
         );
         publish(&prev, &home())?;
-        msg = "Se recuperó el perfil anterior. Repite la restauración.";
+        msg = tr(
+            "Se recuperó el perfil anterior. Repite la restauración.",
+            "Previous profile recovered. Repeat the restore.",
+        );
     } else if prev.try_exists()? || (!note.previous && home().try_exists()?) {
         let stamp = dir.join("Perfil.sha256");
         ensure!(
@@ -120,22 +148,37 @@ pub fn recover() -> Result<String> {
                 && stamp.is_file()
                 && stamp.metadata()?.len() == 64
                 && profile::fingerprint(&home())? == fs::read_to_string(stamp)?,
-            "Hay un perfil diferente. No se reemplazó. Revisa {}",
-            txt(&dir)
+            "{}",
+            bi!(
+                "Hay un perfil diferente. No se reemplazó. Revisa {}",
+                "Different profile found. It was left untouched. Check {}",
+                txt(&dir)
+            )
         );
-        msg="El perfil restaurado ya estaba activo y pasó la verificación. Comprueba los proyectos y conflictos.";
+        msg=tr("El perfil restaurado ya estaba activo y pasó la verificación. Comprueba los proyectos y conflictos.", "The restored profile was already active and passed verification. Check your projects and conflicts.");
     } else {
         ensure!(
             !note.previous || home().try_exists()?,
-            "No aparece el perfil anterior. Revisa {}",
-            txt(&dir)
+            "{}",
+            bi!(
+                "No aparece el perfil anterior. Revisa {}",
+                "Previous profile not found. Check {}",
+                txt(&dir)
+            )
         );
         if !note.previous {
-            msg = "No se activó ningún perfil. Repite la restauración.";
+            msg = tr(
+                "No se activó ningún perfil. Repite la restauración.",
+                "No profile was activated. Repeat the restore.",
+            );
         }
     }
     finish(&dir, false)?;
-    Ok(format!("{msg} Carpeta privada: {}", txt(&dir)))
+    Ok(bi!(
+        "{msg} Carpeta privada: {}",
+        "{msg} Private folder: {}",
+        txt(&dir)
+    ))
 }
 
 // Tests signal the parent, which terminates this child without unwinding.

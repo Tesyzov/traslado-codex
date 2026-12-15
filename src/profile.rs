@@ -40,7 +40,7 @@ pub fn state(h: &Path) -> Result<P> {
                 .parse::<usize>()
                 .unwrap_or(0)
         })
-        .context("Falta state_*.sqlite")
+        .context(tr("Falta state_*.sqlite", "Missing state_*.sqlite"))
 }
 fn harden(db: Db) -> Result<Db> {
     use rusqlite::config::DbConfig;
@@ -49,7 +49,13 @@ fn harden(db: Db) -> Result<Db> {
     Ok(db)
 }
 fn db(p: &Path) -> Result<Db> {
-    ensure!(!linked(p), "No se admiten bases de datos enlazadas");
+    ensure!(
+        !linked(p),
+        tr(
+            "No se admiten bases de datos enlazadas",
+            "Linked databases are not supported"
+        )
+    );
     harden(
         Db::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .with_context(|| txt(p))?,
@@ -205,7 +211,11 @@ pub fn fingerprint(h: &Path) -> Result<String> {
     for p in files {
         let c = db(&p)?;
         let s: String = c.query_row("pragma integrity_check", [], |r| r.get(0))?;
-        ensure!(s == "ok", "SQLite dañado {}", txt(&p));
+        ensure!(
+            s == "ok",
+            "{}",
+            bi!("SQLite dañado {}", "Damaged SQLite database {}", txt(&p))
+        );
         let name = p.file_name().unwrap().to_string_lossy();
         let sql = if name.starts_with("state_") {
             "select json_array(id,is_pinned,archived,project_id,thread_section_id,section_position) from threads order by id"

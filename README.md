@@ -1,22 +1,33 @@
-# Traslado Codex
+<p align="center"><strong>Español</strong> &nbsp; | &nbsp; <a href="README.en.md">English</a></p>
+<p align="center"><img src="assets/icon.png" width="84" alt="Traslado Codex"></p>
+<h1 align="center">Traslado Codex</h1>
+<p align="center">Lleva tus chats locales de Codex, ajustes y proyectos a otro PC con Windows.</p>
+<p align="center"><a href="https://github.com/Tesyzov/traslado-codex/releases/tag/v3.1.0-beta.6">Descargar para Windows x64 · 3.1 beta 6</a> &nbsp; · &nbsp; <a href="GUIA.md">Guía paso a paso</a> &nbsp; · &nbsp; <a href="SECURITY.md">Seguridad</a></p>
 
-> Versión en revisión. Beta 5 de prueba. Mantén una copia independiente y consulta el apartado de recuperación en la guía si se interrumpe el traslado.
+![Elige entre crear una copia en el PC anterior y restaurarla en el PC nuevo](assets/home-es.png)
 
-**Traslada tus conversaciones locales de Codex y sus proyectos entre dos equipos Windows.**
+**Elige Español o English en la barra lateral.** La aplicación se abre en inglés si Windows está en inglés y en español en los demás casos. Puedes iniciarla en un idioma concreto con `--lang=es` o `--lang=en`.
 
-[English](README.en.md) · [Guía paso a paso](GUIA.md) · [Contribuir](CONTRIBUTING.md)
-
-Traslado Codex relaciona los chats con carpetas de trabajo, prepara una copia cifrada y muestra dónde se restaurará cada carpeta. Después puedes revisar referencias en el código y las dependencias de tus proyectos.
-
-> **Beta independiente.** La interfaz está en español. Este proyecto no está afiliado a OpenAI. Usa formatos internos que pueden cambiar con cada versión de Codex. Conserva el equipo original y una segunda copia hasta comprobar tu trabajo.
+> **Beta independiente.** Este proyecto no está afiliado a OpenAI. Usa formatos internos que pueden cambiar con cada versión de Codex. Conserva el equipo original y una segunda copia hasta comprobar tu trabajo.
 
 ## Primer traslado
 
-1. **En el equipo anterior**, usa la compilación revisada y abre TrasladoCodex3.exe. No necesitas instalar Python ni Rust.
+1. **En el equipo anterior**, extrae el ZIP de Windows, abre `TrasladoCodex3.exe` y elige **Crear copia**. No necesitas instalar Python ni Rust.
 2. En **Chats y carpetas**, revisa las ubicaciones de cada conversación. Marca los proyectos externos que necesites. Elegir una carpeta incluye los archivos ocultos y sus subcarpetas.
 3. Cierra Codex y ChatGPT. Elige una ubicación fuera de las carpetas seleccionadas. Crea la copia y guarda la contraseña por separado.
-4. **En el nuevo equipo**, instala una versión compatible de Codex, inicia sesión y cierra la aplicación. Selecciona **Restaurar**, verifica la copia y revisa los destinos.
+4. **En el nuevo equipo**, instala una versión compatible de Codex, inicia sesión y cierra la aplicación. Selecciona **Restaurar copia**, verifica la copia y revisa los destinos.
 5. Pulsa **Restaurar y analizar**. Comprueba los conflictos, abre los chats importantes y ejecuta los proyectos antes de retirar el equipo anterior.
+
+## ¿Qué se guarda con cada chat?
+
+El historial forma parte del perfil. Los archivos del proyecto pueden estar en otras carpetas. En este ejemplo se incluyó el proyecto, pero quedó fuera una carpeta de fotos. Todas las capturas usan datos ficticios.
+
+![Vista previa de un chat fijado con las carpetas del PC anterior y sus destinos](assets/chats-es.png)
+
+| Rutas del código | Dependencias |
+| --- | --- |
+| [![Comparación de una ruta original con su sustitución propuesta](assets/paths-es.png)](assets/paths-es.png) | [![Paquetes de Python pendientes en un proyecto](assets/packages-es.png)](assets/packages-es.png) |
+| Compara las ubicaciones antes de modificar un archivo. | Revisa los paquetes y comandos antes de instalar. |
 
 ## Qué puedes revisar
 
@@ -52,4 +63,4 @@ El script comprueba el formato, ejecuta pruebas con datos sintéticos y genera e
 
 ## Licencia
 
-[MIT](LICENSE) · Tesyzov
+[MIT](LICENSE) · [Contribuir](CONTRIBUTING.md) · [English](README.en.md)

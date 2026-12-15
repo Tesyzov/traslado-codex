@@ -1,6 +1,6 @@
 [package]
 name="TrasladoCodex3"
-version="3.1.0-beta.5"
+version="3.1.0-beta.6"
 license="MIT"
 publish=false
 repository="https://github.com/Tesyzov/traslado-codex"
@@ -9,6 +9,7 @@ edition="2021"
 rust-version="1.95"
 
 [dependencies]
+image={version="0.25",default-features=false,features=["png"]}
 eframe={version="0.38.1", default-features=false, features=["glow","default_fonts"]}
 rfd={version="0.18", default-features=false}
 rusqlite={version="0.44",features=["bundled"]}

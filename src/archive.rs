@@ -43,8 +43,11 @@ impl Cipher {
         let a = self
             .0
             .encrypt((&(self.1 as u128).to_be_bytes()[4..]).into(), b)
-            .map_err(|_| anyhow::anyhow!("Error de cifrado"))?;
-        ensure!(a.len() <= 67108864, "Bloque demasiado grande");
+            .map_err(|_| anyhow::anyhow!(tr("Error de cifrado", "Encryption failed")))?;
+        ensure!(
+            a.len() <= 67108864,
+            tr("Bloque demasiado grande", "Block too large")
+        );
         w.write_all(&(a.len() as u32).to_le_bytes())?;
         w.write_all(&a)?;
         Ok(())
@@ -54,12 +57,20 @@ impl Cipher {
         let mut size = [0; 4];
         r.read_exact(&mut size)?;
         let n = u32::from_le_bytes(size) as usize;
-        ensure!((16..=67108864).contains(&n), "Bloque inválido");
+        ensure!(
+            (16..=67108864).contains(&n),
+            tr("Bloque inválido", "Invalid block")
+        );
         let mut a = vec![0; n];
         r.read_exact(&mut a)?;
         self.0
             .decrypt((&(self.1 as u128).to_be_bytes()[4..]).into(), a.as_slice())
-            .map_err(|_| anyhow::anyhow!("Contraseña incorrecta o archivo alterado"))
+            .map_err(|_| {
+                anyhow::anyhow!(tr(
+                    "Contraseña incorrecta o archivo alterado",
+                    "Incorrect password or damaged file"
+                ))
+            })
     }
     fn copy(&mut self, w: &mut impl Write, r: &mut impl Read) -> Result<u64> {
         let mut d = Sha256::new();
@@ -84,7 +95,10 @@ fn start(path: &Path, pw: &str) -> Result<(BufReader<File>, Cipher, Info)> {
     let mut r = BufReader::new(File::open(path)?);
     let mut magic = [0; 20];
     r.read_exact(&mut magic)?;
-    ensure!(&magic[..4] == b"CMW2", "No es un archivo CMW2");
+    ensure!(
+        &magic[..4] == b"CMW2",
+        tr("No es un archivo CMW2", "Not a CMW2 file")
+    );
     let mut c = Cipher::new(pw, &magic[4..]);
     let info: Info = serde_json::from_slice(&c.get(&mut r)?)?;
     ensure!(
@@ -97,7 +111,7 @@ fn start(path: &Path, pw: &str) -> Result<(BufReader<File>, Cipher, Info)> {
                     .components()
                     .any(|c| matches!(c, std::path::Component::ParentDir)))
             && compact(info.roots.clone()).len() == info.roots.len(),
-        "Perfil incompatible"
+        tr("Perfil incompatible", "Incompatible profile")
     );
     Ok((r, c, info))
 }
@@ -121,7 +135,8 @@ pub(crate) fn entrypath(name: &str) -> Result<P> {
                     .iter()
                     .any(|pre| s.to_uppercase().starts_with(pre)
                         && s.as_bytes().get(3).is_some_and(u8::is_ascii_digit))),
-        "Nombre no válido: {name}"
+        "{}",
+        bi!("Nombre no válido: {name}", "Invalid name: {name}")
     );
     Ok(P::from(name))
 }
@@ -142,20 +157,32 @@ pub(crate) fn read_checked(
 ) -> Result<(Info, usize, Vec<String>)> {
     let (mut r, mut c, info) = start(path, pw)?;
     if let Some(roots) = source {
-        ensure!(roots == info.roots, "Origen distinto al previsto");
+        ensure!(
+            roots == info.roots,
+            tr("Origen distinto al previsto", "Unexpected source")
+        );
     }
     let mut n = 0;
     loop {
         let data = c.get(&mut r)?;
         let o: V = serde_json::from_slice(&data)?;
         if o["end"] == true {
-            ensure!(r.read(&mut [0])? == 0, "Datos inesperados");
+            ensure!(
+                r.read(&mut [0])? == 0,
+                tr("Datos inesperados", "Unexpected data")
+            );
             return Ok((info, n, serde_json::from_value(o["notes"].clone())?));
         }
         let (i, name, dir, mt, len): (i32, String, bool, u64, i64) = serde_json::from_value(o)?;
-        ensure!(i >= -1 && i < info.roots.len() as i32, "Índice inválido");
+        ensure!(
+            i >= -1 && i < info.roots.len() as i32,
+            tr("Índice inválido", "Invalid index")
+        );
         let rel = entrypath(&name)?;
-        ensure!(dir || !rel.as_os_str().is_empty(), "Archivo sin nombre");
+        ensure!(
+            dir || !rel.as_os_str().is_empty(),
+            tr("Archivo sin nombre", "Missing file name")
+        );
         if i >= 0 && info.roots[i as usize] == info.home {
             let first = rel
                 .iter()
@@ -169,7 +196,10 @@ pub(crate) fn read_checked(
                         first.as_str(),
                         "auth.json" | "installation_id" | "cap_sid" | ".sandbox-secrets"
                     ),
-                "El archivo contiene identidad local"
+                tr(
+                    "El archivo contiene identidad local",
+                    "Archive contains local identity data"
+                )
             );
         }
         let p = stage.map(|s| s.join(i.to_string()).join(&rel));
@@ -202,15 +232,23 @@ pub(crate) fn read_checked(
         let h = c.get(&mut r)?;
         ensure!(
             h == d.finalize().to_vec() && (len == size || len == -1 && size > 0),
-            "Error de integridad en {name}"
+            "{}",
+            bi!(
+                "Error de integridad en {name}",
+                "Integrity check failed for {name}"
+            )
         );
         if let Some(roots) = source {
             if i >= 0 {
                 let src = roots[i as usize].join(&rel);
                 ensure!(
                     !src.ancestors().any(linked) && hash(&src).with_context(|| txt(&src))? == h,
-                    "El contenido cambió durante la copia: {}",
-                    txt(&src)
+                    "{}",
+                    bi!(
+                        "El contenido cambió durante la copia: {}",
+                        "Contents changed during backup: {}",
+                        txt(&src)
+                    )
                 );
             }
         }
@@ -220,11 +258,15 @@ pub(crate) fn read_checked(
             }
             f.sync_data()?;
             drop(f);
-            ensure!(hash(&p.unwrap())? == h, "Error al grabar {name}")
+            ensure!(
+                hash(&p.unwrap())? == h,
+                "{}",
+                bi!("Error al grabar {name}", "Could not write {name}")
+            )
         }
         n += 1;
         if n % 500 == 0 {
-            log(l, format!("Verificando {n} archivos…"))
+            log(l, bi!("Verificando {n} archivos…", "Verifying {n} files…"))
         }
     }
 }
@@ -267,12 +309,16 @@ fn entries(roots: &[P], notes: &mut Vec<String>) -> Result<Vec<Entry>> {
                     || under(p, Path::new(r"C:\AppServ\MySQL\data")))
             {
                 iter.skip_current_dir();
-                notes.push(format!("Carpeta privada omitida: {}", txt(p)));
+                notes.push(bi!(
+                    "Carpeta privada omitida: {}",
+                    "Skipped private folder: {}",
+                    txt(p)
+                ));
                 continue;
             }
             if skip || linked(p) {
                 if !skip {
-                    notes.push(format!("Enlace omitido {}", txt(p)))
+                    notes.push(bi!("Enlace omitido {}", "Skipped link {}", txt(p)))
                 }
                 if e.file_type().is_dir() {
                     iter.skip_current_dir()
@@ -280,7 +326,10 @@ fn entries(roots: &[P], notes: &mut Vec<String>) -> Result<Vec<Entry>> {
                 continue;
             }
             let m = fs::symlink_metadata(p)?;
-            ensure!(m.is_dir() || m.is_file(), "Tipo de archivo inesperado");
+            ensure!(
+                m.is_dir() || m.is_file(),
+                tr("Tipo de archivo inesperado", "Unexpected file type")
+            );
             v.push((
                 i,
                 p.to_owned(),
@@ -315,15 +364,26 @@ pub fn export(
     let _guard = recovery::lock()?;
     ensure!(
         !recovery::pending(),
-        "Recupera primero la operación pendiente"
+        tr(
+            "Recupera primero la operación pendiente",
+            "Recover the pending operation first"
+        )
     );
-    ensure!(pw.chars().count() >= 12, "Usa al menos 12 caracteres");
+    ensure!(
+        pw.chars().count() >= 12,
+        tr("Usa al menos 12 caracteres", "Use at least 12 characters")
+    );
     let roots = compact(roots);
-    let dir = path.parent().context("Elige un archivo")?;
+    let dir = path
+        .parent()
+        .context(tr("Elige un archivo", "Choose a file"))?;
     ensure!(
         path.extension()
             .is_some_and(|s| s.eq_ignore_ascii_case("cmw")),
-        "El archivo debe terminar en .cmw"
+        tr(
+            "El archivo debe terminar en .cmw",
+            "The file name must end in .cmw"
+        )
     );
     ensure!(
         !path.exists()
@@ -332,16 +392,29 @@ pub fn export(
                 && r.is_dir()
                 && !under(path, r)
                 && !under(&dir.canonicalize().unwrap_or_default(), r)),
-        "Usa un archivo nuevo fuera de la selección y comprueba las carpetas."
+        tr(
+            "Usa un archivo nuevo fuera de la selección y comprueba las carpetas.",
+            "Choose a new file outside the selected folders and check the folders."
+        )
     );
-    log(l, "Validando el perfil y calculando el tamaño…");
+    log(
+        l,
+        tr(
+            "Validando el perfil y calculando el tamaño…",
+            "Checking your profile and calculating the required space…",
+        ),
+    );
     let chats = profile::inventory(&home())?;
     let fingerprint = profile::fingerprint(&home())?;
     let mut notes = vec![];
     for ch in &chats {
         for (p, _) in &ch.paths {
             if !p.exists() || !roots.iter().any(|r| under(p, r)) {
-                notes.push(format!("Referencia sin cubrir: {}", txt(p)))
+                notes.push(bi!(
+                    "Referencia sin cubrir: {}",
+                    "Reference outside the backup: {}",
+                    txt(p)
+                ))
             }
         }
     }
@@ -365,14 +438,18 @@ pub fn export(
     let size: u64 = list.iter().map(|x| x.4 + 300).sum();
     ensure!(
         free(dir)? > size,
-        "Se necesitan al menos {:.1} GiB",
-        size as f64 / 1073741824.
+        "{}",
+        bi!(
+            "Se necesitan al menos {:.1} GiB",
+            "At least {:.1} GiB required",
+            size as f64 / 1073741824.
+        )
     );
     let tmp = path.with_extension(format!("{:016x}.parcial", rand::random::<u64>()));
-    let mut w = BufWriter::new(
-        File::create_new(&tmp)
-            .context("Elige otro nombre, ya existe un parcial o no hay permisos")?,
-    );
+    let mut w = BufWriter::new(File::create_new(&tmp).context(tr(
+        "Elige otro nombre, ya existe un parcial o no hay permisos",
+        "Choose another name. A partial file already exists or access was denied.",
+    ))?);
     let mut salt = [0; 16];
     rand::thread_rng().fill_bytes(&mut salt);
     w.write_all(b"CMW2")?;
@@ -381,14 +458,21 @@ pub fn export(
     c.put(&mut w, &serde_json::to_vec(&info)?)?;
     for (j, (i, p, dir, mt, len)) in list.iter().enumerate() {
         if j % 500 == 0 {
-            log(l, format!("Copiando {j} de {} elementos", list.len()))
+            log(
+                l,
+                bi!(
+                    "Copiando {j} de {} elementos",
+                    "Copying {j} of {} items",
+                    list.len()
+                ),
+            )
         }
         let name = if p == &info.roots[*i] {
             ".".into()
         } else {
             p.strip_prefix(&info.roots[*i])?
                 .to_str()
-                .context("Nombre no Unicode")?
+                .context(tr("Nombre no Unicode", "Non-Unicode name"))?
                 .replace('\\', "/")
         };
         entrypath(&name)?;
@@ -396,8 +480,8 @@ pub fn export(
         if !dir {
             ensure!(
                 c.copy(&mut w, &mut File::open(p).with_context(|| txt(p))?)? == *len,
-                "Cambió {}",
-                txt(p)
+                "{}",
+                bi!("Cambió {}", "Changed during backup: {}", txt(p))
             )
         }
     }
@@ -422,7 +506,7 @@ pub fn export(
                 c.copy(&mut w, &mut File::open(p)?)?;
             }
         }
-        log(l, "Exportando MySQL…");
+        log(l, tr("Exportando MySQL…", "Exporting MySQL…"));
         let mut child = command(MYSQL_DUMP)
             .args([
                 "--no-defaults",
@@ -445,9 +529,12 @@ pub fn export(
         if n.is_err() {
             let _ = child.kill();
         }
-        ensure!(child.wait()?.success() && n? > 0, "Error al exportar MySQL")
+        ensure!(
+            child.wait()?.success() && n? > 0,
+            tr("Error al exportar MySQL", "MySQL export failed")
+        )
     } else if has_appserv() {
-        notes.push("Sin volcado MySQL".into())
+        notes.push(tr("Sin volcado MySQL", "No MySQL dump").into())
     }
     idle()?;
     notes.sort();
@@ -462,7 +549,10 @@ pub fn export(
     point("export-flushed");
     log(
         l,
-        "Comparando la copia cifrada con el contenido del origen…",
+        tr(
+            "Comparando la copia cifrada con el contenido del origen…",
+            "Comparing the encrypted backup with the source…",
+        ),
     );
     let (_, n, notes) = read_checked(&tmp, pw, None, l, Some(&info.roots))?;
     idle()?;
@@ -474,23 +564,31 @@ pub fn export(
             .position(|(a, b)| a != b)
             .unwrap_or(list.len().min(end.len()));
 
-        let item = list
-            .get(pos)
-            .or_else(|| end.get(pos))
-            .context("Inventario inconsistente")?;
+        let item = list.get(pos).or_else(|| end.get(pos)).context(tr(
+            "Inventario inconsistente",
+            "Inconsistent file inventory",
+        ))?;
         bail!(
-            "Cambió el contenido o los metadatos durante la copia. Revisa {} y repite.",
-            txt(&item.1)
+            "{}",
+            bi!(
+                "Cambió el contenido o los metadatos durante la copia. Revisa {} y repite.",
+                "File contents or metadata changed during backup. Check {} and try again.",
+                txt(&item.1)
+            )
         );
     }
     drop(end);
 
-    ensure!(!path.exists(), "Ya existe el destino");
+    ensure!(
+        !path.exists(),
+        tr("Ya existe el destino", "Destination already exists")
+    );
     point("export-verified");
     publish(&tmp, path)?;
     point("export-finished");
-    Ok(format!(
+    Ok(bi!(
         "{n} archivos verificados. {}\n{}",
+        "{n} files verified. {}\n{}",
         txt(path),
         notes.join("\n")
     ))
@@ -502,11 +600,11 @@ pub fn validate(info: &Info, m: &Pairs) -> Result<()> {
             && m[0] == (info.user.clone(), user())
             && translate(&info.home, m) == home()
             && info.roots.iter().all(|p| m.iter().any(|(a, _)| a == p)),
-        "Mapa de perfil no válido"
+        tr("Mapa de perfil no válido", "Invalid profile map")
     );
     ensure!(
         m.iter().map(|(a, _)| key(a)).collect::<Set<_>>().len() == m.len(),
-        "Origen duplicado"
+        tr("Origen duplicado", "Duplicate source")
     );
     let mut dest = vec![];
     for (a, b) in &m[1..] {
@@ -519,19 +617,22 @@ pub fn validate(info: &Info, m: &Pairs) -> Result<()> {
                 && !a
                     .components()
                     .any(|c| matches!(c, std::path::Component::ParentDir)),
-            "Destino no válido: {}",
-            txt(b)
+            "{}",
+            bi!("Destino no válido: {}", "Invalid destination: {}", txt(b))
         );
         ensure!(
             info.roots.contains(a)
                 || (!under(a, &info.home) && info.roots.iter().any(|r| under(a, r))),
-            "Origen no válido"
+            tr("Origen no válido", "Invalid source")
         );
         dest.push(b.clone());
     }
     ensure!(
         compact(dest).len() == m.len() - 1,
-        "Los destinos deben ser distintos y no estar anidados."
+        tr(
+            "Los destinos deben ser distintos y no estar anidados.",
+            "Destinations must be separate and cannot be nested."
+        )
     );
     Ok(())
 }
@@ -551,7 +652,11 @@ pub(crate) fn copy_verified(a: &Path, b: &Path) -> Result<()> {
     out.set_modified(a.metadata()?.modified()?)?;
     out.sync_all()?;
     drop(out);
-    ensure!(hash(a)? == hash(&tmp)?, "Error al copiar {}", txt(b));
+    ensure!(
+        hash(a)? == hash(&tmp)?,
+        "{}",
+        bi!("Error al copiar {}", "Could not copy {}", txt(b))
+    );
     point("transfer-verified");
     publish(&tmp, b)
 }
@@ -593,29 +698,56 @@ pub struct Restored {
 pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result<Restored> {
     idle()?;
     let _guard = recovery::lock()?;
-    ensure!(!recovery::pending(), "Hay otra restauración pendiente");
+    ensure!(
+        !recovery::pending(),
+        tr(
+            "Hay otra restauración pendiente",
+            "Another restore is pending"
+        )
+    );
     validate(info, m)?;
     ensure!(
         !m[1..].iter().any(|(_, b)| under(path, b)),
-        "Coloca el respaldo fuera de los destinos."
+        tr(
+            "Coloca el respaldo fuera de los destinos.",
+            "Keep the backup outside the destination folders."
+        )
     );
-    ensure!(!linked(&home()), "El perfil de destino es un enlace");
+    ensure!(
+        !linked(&home()),
+        tr(
+            "El perfil de destino es un enlace",
+            "Destination profile is a link"
+        )
+    );
     if let Ok(s) = profile::state(&home()) {
         ensure!(
             s.file_name().unwrap().to_string_lossy() == info.schema,
-            "Versión de base diferente. Iguala las versiones de Codex."
+            tr(
+                "Versión de base diferente. Iguala las versiones de Codex.",
+                "Database version mismatch. Use matching versions of Codex."
+            )
         )
     }
     ensure!(
         free(&user())? > path.metadata()?.len() + 536870912,
-        "Falta espacio en la unidad del perfil"
+        tr(
+            "Falta espacio en la unidad del perfil",
+            "Not enough free space on the profile drive"
+        )
     );
     // Authenticate the entire file before creating any plaintext on disk.
-    log(l, "Verificando la copia antes de extraer los archivos…");
+    log(
+        l,
+        tr(
+            "Verificando la copia antes de extraer los archivos…",
+            "Verifying backup before extracting files…",
+        ),
+    );
     let (checked, _, _) = read(path, pw, None, l)?;
     ensure!(
         serde_json::to_value(&checked)? == serde_json::to_value(info)?,
-        "Cambió la copia seleccionada"
+        tr("Cambió la copia seleccionada", "Selected backup changed")
     );
     let dir = user().join(format!(
         "Migracion-Codex-{}-{:08x}",
@@ -624,18 +756,21 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
     ));
     ensure!(
         !m[1..].iter().any(|(_, b)| under(b, &dir) || under(&dir, b)),
-        "Destino dentro de recuperación"
+        tr(
+            "Destino dentro de recuperación",
+            "Destination inside the recovery folder"
+        )
     );
     fs::create_dir(&dir)?;
     recovery::begin(&dir)?;
     point("prepared");
     let stage = dir.join("Archivos");
     fs::create_dir(&stage)?;
-    let (current, n, mut notes) =
-        read(path, pw, Some(&stage), l).with_context(|| format!("Preparación en {}", txt(&dir)))?;
+    let (current, n, mut notes) = read(path, pw, Some(&stage), l)
+        .with_context(|| bi!("Preparación en {}", "Staging in {}", txt(&dir)))?;
     ensure!(
         serde_json::to_value(&current)? == serde_json::to_value(info)?,
-        "Cambió el archivo"
+        tr("Cambió el archivo", "File changed")
     );
     idle()?;
     let h = stage.join(
@@ -649,12 +784,18 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
     let before = profile::fingerprint(&h)?;
     ensure!(
         info.fingerprint.is_empty() || info.fingerprint == before,
-        "El historial o la organización no coinciden con el origen."
+        tr(
+            "El historial o la organización no coinciden con el origen.",
+            "Chat history or organization differs from the source."
+        )
     );
     profile::adapt(&h, m)?;
     ensure!(
         profile::fingerprint(&h)? == before,
-        "Cambió el historial al adaptar rutas."
+        tr(
+            "Cambió el historial al adaptar rutas.",
+            "History changed while updating paths."
+        )
     );
     recovery::save(&dir.join("Perfil.sha256"), before.as_bytes())?;
     point("adapted");
@@ -664,15 +805,22 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
             ensure!(
                 chats.iter().any(|x| x.id == c.id
                     && x.paths.iter().any(|(p, _)| key(p) == key(&translate(a, m)))),
-                "Ruta de chat incompatible: {}",
-                c.id
+                "{}",
+                bi!(
+                    "Ruta de chat incompatible: {}",
+                    "Incompatible chat path: {}",
+                    c.id
+                )
             )
         }
     }
     for x in ["auth.json", "installation_id", "cap_sid"] {
         ensure!(
             !linked(&home().join(x)),
-            "Identidad enlazada, se canceló la restauración"
+            tr(
+                "Identidad enlazada, se canceló la restauración",
+                "Linked identity detected. Restore canceled"
+            )
         );
         if home().join(x).is_file() {
             fs::copy(home().join(x), h.join(x))?;
@@ -693,7 +841,7 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
             .roots
             .iter()
             .position(|r| under(a, r))
-            .context("Raíz ausente")?;
+            .context(tr("Raíz ausente", "Missing root folder"))?;
         let mut src = stage.join(j.to_string());
         if a != &info.roots[j] {
             let sub = src.join(
@@ -704,7 +852,7 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
             src = stage.join(format!("Proyecto-{i}"));
             fs::rename(&sub, &src).with_context(|| txt(a))?;
         }
-        ensure!(src.is_dir(), "Falta {}", txt(a));
+        ensure!(src.is_dir(), "{}", bi!("Falta {}", "Missing {}", txt(a)));
         jobs.push((src, b.clone()));
     }
     let mut conf = vec![];
@@ -712,13 +860,14 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
     let tools = audit::tools();
     for k in info.tools.keys() {
         if !tools.contains_key(k) {
-            notes.push(format!("Herramienta no localizada: {k}"))
+            notes.push(bi!("Herramienta no localizada: {k}", "Tool not found: {k}"))
         }
     }
     recovery::save(&dir.join("Rutas.json"), &serde_json::to_vec_pretty(m)?)?;
     for (a, b) in jobs {
-        log(l, format!("Restaurando {}", txt(&b)));
-        merge(&a, &b, &mut conf, &mut moves).with_context(|| format!("Revisa {}", txt(&dir)))?;
+        log(l, bi!("Restaurando {}", "Restoring {}", txt(&b)));
+        merge(&a, &b, &mut conf, &mut moves)
+            .with_context(|| bi!("Revisa {}", "Check {}", txt(&dir)))?;
         point("project");
     }
     recovery::save(
@@ -746,7 +895,10 @@ pub fn restore(path: &Path, pw: &str, info: &Info, m: &Pairs, l: &Log) -> Result
         if prev.exists() {
             publish(&prev, &home())?
         }
-        bail!("El perfil no pasó la validación, se revirtió.")
+        bail!(tr(
+            "El perfil no pasó la validación, se revirtió.",
+            "Profile verification failed. Changes rolled back."
+        ))
     }
     point("validated");
     recovery::finish(&dir, true)?;

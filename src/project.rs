@@ -172,7 +172,14 @@ pub fn search(l: &Log) -> Vec<P> {
         if unsafe { GetDriveTypeW([c as u16, 58, 92, 0].as_ptr()) } != 3 {
             continue;
         }
-        log(l, format!("Buscando proyectos en {}", txt(&p)));
+        log(
+            l,
+            bi!(
+                "Buscando proyectos en {}",
+                "Searching for projects on {}",
+                txt(&p)
+            ),
+        );
         for e in WalkDir::new(&p)
             .into_iter()
             .filter_entry(|e| {
@@ -284,7 +291,8 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
                 ("npm", "OpenJS.NodeJS.LTS")
             } else {
                 if !installed.contains_key("php") {
-                    x.absent.push("PHP fuera de PATH".into())
+                    x.absent
+                        .push(tr("PHP fuera de PATH", "PHP not on PATH").into())
                 }
                 plan.push(args(
                     "composer install --no-interaction --no-scripts --no-plugins",
@@ -316,7 +324,8 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
                 .map(|p| p.join("Cargo.lock"))
                 .find(|p| p.is_file());
             if lock.is_none() {
-                x.absent.push("Cargo.lock no localizado".into())
+                x.absent
+                    .push(tr("Cargo.lock no localizado", "Cargo.lock not found").into())
             }
             plan.push(args(if lock.is_some() {
                 "cargo fetch --locked"
@@ -327,7 +336,7 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
         }
         "pubspec.yaml" => {
             let docs = yaml_rust2::YamlLoader::load_from_str(s)?;
-            let v = docs.first().context("YAML vacío")?;
+            let v = docs.first().context(tr("YAML vacío", "Empty YAML"))?;
             let packages: V = serde_json::from_slice(
                 &fs::read(d.join(".dart_tool/package_config.json")).unwrap_or_default(),
             )
@@ -380,7 +389,13 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
                 x.deps.push(cap[1].into())
             }
             if !d.join("obj/project.assets.json").exists() {
-                x.absent.push("Falta obj/project.assets.json".into())
+                x.absent.push(
+                    tr(
+                        "Falta obj/project.assets.json",
+                        "Missing obj/project.assets.json",
+                    )
+                    .into(),
+                )
             }
             plan.push(vec!["dotnet".into(), "restore".into(), txt(p)]);
             ("dotnet", "")
@@ -438,7 +453,7 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
                 }
             }
             if d.join(".venv").exists() || linked(&d.join(".venv")) {
-                x.status="Entorno existente. Revisa su origen o guárdalo aparte antes de crear uno nuevo.".into();
+                x.status=tr("Entorno existente. Revisa su origen o guárdalo aparte antes de crear uno nuevo.", "Existing environment. Check its source or set it aside before creating a new one.").into();
                 x.tool = "python".into();
                 return Ok(x);
             }
@@ -455,7 +470,10 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
     };
     x.tool = tool.into();
     if !installed.contains_key(tool) {
-        x.status = format!("No se encuentra {tool} en PATH");
+        x.status = bi!(
+            "No se encuentra {tool} en PATH",
+            "Could not find {tool} on PATH"
+        );
         if !winget.is_empty() && installed.contains_key("winget") {
             x.plan = vec![args(&format!(
                 "winget install --exact --id {winget} --source winget --disable-interactivity"
@@ -463,9 +481,17 @@ fn inspect(p: &Path, s: &str, installed: &Map<String, String>) -> Result<Project
         }
     } else {
         x.status = if x.absent.is_empty() {
-            "Revisar versiones y entorno".into()
+            tr(
+                "Revisar versiones y entorno",
+                "Check versions and environment",
+            )
+            .into()
         } else {
-            format!("{} sin confirmar localmente", x.absent.len())
+            bi!(
+                "{} sin confirmar localmente",
+                "{} not verified locally",
+                x.absent.len()
+            )
         };
         x.plan = plan
     }

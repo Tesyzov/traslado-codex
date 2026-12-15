@@ -1,5 +1,7 @@
 # Guía de migración para Windows
 
+Elige **Español** o **English** en la barra lateral. Para abrir siempre la aplicación en el idioma que prefieras, añade `--lang=es` o `--lang=en` al destino del acceso directo.
+
 En **Inicio**, elige **Crear copia** en el PC anterior o **Restaurar copia** en el PC nuevo. En **Crear copia** hay tres pasos para elegir contenido, protegerlo con contraseña y revisar el resumen. En **Restaurar copia** puedes verificar el archivo sin escribir datos en el perfil. La sección **Guía y ayuda** está disponible desde el menú lateral.
 
 ## Antes de empezar

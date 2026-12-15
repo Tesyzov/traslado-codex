@@ -101,15 +101,15 @@ fn location(ui: &mut Ui, p: &Path) {
     ui.horizontal_wrapped(|ui| {
         if ui
             .small_button(if p.is_dir() {
-                "Abrir carpeta"
+                tr("Abrir carpeta", "Open folder")
             } else {
-                "Abrir ubicación"
+                tr("Abrir ubicación", "Open location")
             })
             .clicked()
         {
             open(p)
         }
-        if ui.small_button("Copiar ruta").clicked() {
+        if ui.small_button(tr("Copiar ruta", "Copy path")).clicked() {
             ui.ctx().copy_text(txt(p))
         }
     });
@@ -120,15 +120,15 @@ impl App {
         head(
             ui,
             if preview {
-                "VISTA PREVIA DE LA COPIA"
+                tr("VISTA PREVIA DE LA COPIA", "BACKUP PREVIEW")
             } else {
-                "ESTE EQUIPO"
+                tr("ESTE EQUIPO", "THIS PC")
             },
-            "Chats y carpetas",
+            tr("Chats y carpetas", "Chats and folders"),
             if preview {
-                "Elige una conversación para ver qué carpetas viajaron con ella y dónde se restaurarán."
+                tr("Elige una conversación para ver qué carpetas viajaron con ella y dónde se restaurarán.", "Choose a chat to see which folders were backed up and where they will be restored.")
             } else {
-                "Los chats se guardan con tu perfil. Elige uno para comprobar si también se copiarán sus archivos."
+                tr("Los chats se guardan con tu perfil. Elige uno para comprobar si también se copiarán sus archivos.", "Chats are saved with your profile. Choose one to check whether its files will also be backed up.")
             },
         );
         let roots = self
@@ -140,8 +140,14 @@ impl App {
         let mut add = None;
         if chats.is_empty() {
             panel(ui, |ui| {
-                caption(ui, "No hay conversaciones disponibles");
-                small(ui, "Comprueba que tienes un perfil local de Codex o abre una copia desde Restaurar copia.");
+                caption(
+                    ui,
+                    tr(
+                        "No hay conversaciones disponibles",
+                        "No conversations available",
+                    ),
+                );
+                small(ui, tr("Comprueba que tienes un perfil local de Codex o abre una copia desde Restaurar copia.", "Check for a local Codex profile or open a file in Restore backup."));
             });
         } else {
             let selected = std::cell::Cell::new(self.selected);
@@ -153,9 +159,9 @@ impl App {
                     list(
                         ui,
                         h,
-                        &format!("Conversaciones  ·  {}", chats.len()),
+                        &bi!("Conversaciones  ·  {}", "Conversations  ·  {}", chats.len()),
                         &mut self.search,
-                        "Buscar chat o carpeta",
+                        tr("Buscar chat o carpeta", "Search chats or folders"),
                     );
                     let q = self.search.trim().to_lowercase();
                     let mut ids: Vec<_> = chats
@@ -173,7 +179,7 @@ impl App {
                         .collect();
                     ids.sort_by_key(|&i| !chats[i].pinned);
                     if ids.is_empty() {
-                        small(ui, "Sin coincidencias");
+                        small(ui, tr("Sin coincidencias", "No matches"));
                         shown.set(false);
                         return;
                     }
@@ -191,18 +197,22 @@ impl App {
                                     c.paths.iter().filter(|(_, k)| k != "Historial").count();
                                 let label = format!(
                                     "{}{}",
-                                    if c.pinned { "Fijado   ·   " } else { "" },
+                                    if c.pinned {
+                                        tr("Fijado   ·   ", "Pinned   ·   ")
+                                    } else {
+                                        ""
+                                    },
                                     match count {
-                                        0 => "Solo historial".into(),
-                                        1 => "1 carpeta vinculada".into(),
-                                        n => format!("{n} carpetas vinculadas"),
+                                        0 => tr("Solo historial", "Chat history only").into(),
+                                        1 => tr("1 carpeta vinculada", "1 linked folder").into(),
+                                        n => bi!("{n} carpetas vinculadas", "{n} linked folders"),
                                     }
                                 );
                                 if item(
                                     ui,
                                     selected.get() == idx,
                                     if c.title.is_empty() {
-                                        "Chat sin título"
+                                        tr("Chat sin título", "Untitled chat")
                                     } else {
                                         &c.title
                                     },
@@ -217,14 +227,20 @@ impl App {
                 |ui, h| {
                     ui.set_min_height(h + 9.);
                     if !shown.get() {
-                        small(ui, "Prueba con otro título o borra la búsqueda.");
+                        small(
+                            ui,
+                            tr(
+                                "Prueba con otro título o borra la búsqueda.",
+                                "Try a different title or clear the search.",
+                            ),
+                        );
                         return;
                     }
                     let c = &chats[selected.get()];
                     ui.add(
                         egui::Label::new(
                             T::new(if c.title.is_empty() {
-                                "Chat sin título"
+                                tr("Chat sin título", "Untitled chat")
                             } else {
                                 &c.title
                             })
@@ -236,7 +252,7 @@ impl App {
                     ui.separator();
                     ScrollArea::vertical().id_salt(("folders", preview, selected.get())).max_height(h - 48.).show(ui, |ui| {
                         if c.paths.iter().all(|(_, k)| k == "Historial") {
-                            small(ui, "Este chat no tiene carpetas de proyecto identificadas.");
+                            small(ui, tr("Este chat no tiene carpetas de proyecto identificadas.", "No project folders were identified for this chat."));
                         }
                         for (p, k) in c.paths.iter().filter(|(_, k)| k != "Historial") {
                             let covered = roots.iter().any(|r| under(p, r));
@@ -245,48 +261,48 @@ impl App {
                                 chip(
                                     ui,
                                     if missing {
-                                        "No encontrada"
+                                        tr("No encontrada", "Not found")
                                     } else if covered {
                                         if preview {
-                                            "En la copia"
+                                            tr("En la copia", "In backup")
                                         } else {
-                                            "Seleccionada"
+                                            tr("Seleccionada", "Selected")
                                         }
                                     } else {
-                                        "Fuera de la copia"
+                                        tr("Fuera de la copia", "Outside backup")
                                     },
                                     if missing || !covered { WARN } else { GREEN },
                                 );
                                 small(
                                     ui,
                                     match k.as_str() {
-                                        "Trabajo" => "Carpeta de trabajo",
-                                        "Cambios" => "Archivos modificados",
-                                        "Enlace" => "Enlace del chat",
-                                        "Comando" => "Comando ejecutado",
-                                        "Imagen" => "Imagen del chat",
-                                        _ => k,
+                                        "Trabajo" => tr("Carpeta de trabajo", "Working folder"),
+                                        "Cambios" => tr("Archivos modificados", "Modified files"),
+                                        "Enlace" => tr("Enlace del chat", "Chat link"),
+                                        "Comando" => tr("Comando ejecutado", "Command run"),
+                                        "Imagen" => tr("Imagen del chat", "Chat image"),
+                                        _ => language::label(k),
                                     },
                                 );
                             });
                             caption(ui, name(p));
                             if preview {
-                                small(ui, format!("PC anterior   ·   {}", txt(p)));
+                                small(ui, bi!("PC anterior   ·   {}", "Old PC   ·   {}", txt(p)));
                                 if covered {
-                                    small(ui, "Destino en este PC");
+                                    small(ui, tr("Destino en este PC", "Destination on this PC"));
                                     location(ui, &translate(p, &self.pairs));
                                 }
                             } else {
                                 location(ui, p);
                                 if missing {
-                                    small(ui, "Comprueba si la moviste o si hace falta conectar otro disco.");
+                                    small(ui, tr("Comprueba si la moviste o si hace falta conectar otro disco.", "Check if the folder moved or if another drive needs to be connected."));
                                 } else if !covered {
                                     if safe(p) {
-                                        if primary(ui, "Añadir carpeta completa") {
+                                        if primary(ui, tr("Añadir carpeta completa", "Add entire folder")) {
                                             add = Some(p.clone())
                                         }
                                     } else {
-                                        small(ui, "Ubicación protegida. Añade una carpeta de proyecto específica en Crear copia.");
+                                        small(ui, tr("Ubicación protegida. Añade una carpeta de proyecto específica en Crear copia.", "Protected location. Add a specific project folder in Create backup."));
                                     }
                                 }
                             }
@@ -294,8 +310,8 @@ impl App {
                             ui.separator();
                         }
                         for (p, _) in c.paths.iter().filter(|(_, k)| k == "Historial") {
-                            ui.collapsing("Dónde se guarda el historial", |ui| {
-                                small(ui, "Forma parte del perfil de Codex.");
+                            ui.collapsing(tr("Dónde se guarda el historial", "Where chat history is stored"), |ui| {
+                                small(ui, tr("Forma parte del perfil de Codex.", "Included in your Codex profile."));
                                 if preview {
                                     location(ui, &translate(p, &self.pairs));
                                 } else {
@@ -315,9 +331,9 @@ impl App {
         ui.add_space(5.);
         if ui
             .button(if preview {
-                "Volver a los destinos"
+                tr("Volver a los destinos", "Back to destinations")
             } else {
-                "Revisar toda la copia"
+                tr("Revisar toda la copia", "Review entire backup")
             })
             .clicked()
         {
@@ -328,16 +344,24 @@ impl App {
     pub(super) fn review_ui(&mut self, ui: &mut Ui) {
         let fixes = self.page == 3;
         let (title, desc) = if fixes {
-            ("Rutas del código", "Detecta si un programa busca archivos en una ubicación antigua o fuera de la copia.")
+            (tr("Rutas del código", "Code paths"), tr("Detecta si un programa busca archivos en una ubicación antigua o fuera de la copia.", "Find programs that look for files at old locations or outside your backup."))
         } else {
-            ("Dependencias", "Comprueba qué herramientas y paquetes necesita cada proyecto para funcionar en este PC.")
+            (tr("Dependencias", "Dependencies"), tr("Comprueba qué herramientas y paquetes necesita cada proyecto para funcionar en este PC.", "Check which tools and packages each project needs to run on this PC."))
         };
-        head(ui, "REVISIÓN DE PROYECTOS", title, desc);
+        head(
+            ui,
+            tr("REVISIÓN DE PROYECTOS", "PROJECT REVIEW"),
+            title,
+            desc,
+        );
         if self.info.is_some() {
             panel(ui, |ui| {
-                caption(ui, "Estás revisando una copia");
-                small(ui, "Termina la restauración para analizar los proyectos en sus carpetas nuevas o vuelve a Crear copia para revisar los archivos locales.");
-                if primary(ui, "Volver a los destinos") {
+                caption(
+                    ui,
+                    tr("Estás revisando una copia", "You are previewing a backup"),
+                );
+                small(ui, tr("Termina la restauración para analizar los proyectos en sus carpetas nuevas o vuelve a Crear copia para revisar los archivos locales.", "Finish restoring to scan projects in their new folders, or return to Create backup to check local files."));
+                if primary(ui, tr("Volver a los destinos", "Back to destinations")) {
                     self.page = 2
                 }
             });
@@ -349,64 +373,92 @@ impl App {
                 chip(
                     ui,
                     if fixes {
-                        "ARCHIVOS Y CARPETAS"
+                        tr("ARCHIVOS Y CARPETAS", "FILES AND FOLDERS")
                     } else {
-                        "PROGRAMAS Y PAQUETES"
+                        tr("PROGRAMAS Y PAQUETES", "TOOLS AND PACKAGES")
                     },
                     if fixes { BLUE } else { GREEN },
                 );
                 ui.add_space(4.);
                 ui.label(
                     T::new(if fixes {
-                        "¿Dónde busca tus archivos el programa?"
+                        tr(
+                            "¿Dónde busca tus archivos el programa?",
+                            "Where does your program look for files?",
+                        )
                     } else {
-                        "¿Qué necesita tu proyecto para arrancar?"
+                        tr(
+                            "¿Qué necesita tu proyecto para arrancar?",
+                            "What does your project need to run?",
+                        )
                     })
                     .font(strong(21.)),
                 );
                 small(
                     ui,
                     if fixes {
-                        "Por ejemplo, si una imagen estaba en el escritorio del PC anterior, podrás indicar dónde está ahora y revisar el cambio antes de aplicarlo."
+                        tr("Por ejemplo, si una imagen estaba en el escritorio del PC anterior, podrás indicar dónde está ahora y revisar el cambio antes de aplicarlo.", "For example, if an image was on your old desktop, you can select its new location and review the change before applying it.")
                     } else {
-                        "Por ejemplo, un proyecto de Python puede necesitar paquetes adicionales. Verás lo que se detectó y qué se puede instalar."
+                        tr("Por ejemplo, un proyecto de Python puede necesitar paquetes adicionales. Verás lo que se detectó y qué se puede instalar.", "For example, a Python project may need extra packages. See what was detected and which packages can be installed.")
                     },
                 );
                 ui.add_space(6.);
                 ui.separator();
                 caption(
                     ui,
-                    format!("Carpetas que se revisarán   ·   {}", roots.len()),
+                    bi!(
+                        "Carpetas que se revisarán   ·   {}",
+                        "Folders to scan   ·   {}",
+                        roots.len()
+                    ),
                 );
                 for p in roots.iter().take(3) {
                     small(ui, txt(p));
                 }
                 if roots.len() > 3 {
-                    ui.collapsing(format!("Ver otras {} carpetas", roots.len() - 3), |ui| {
-                        for p in &roots[3..] {
-                            small(ui, txt(p));
-                        }
-                    });
+                    ui.collapsing(
+                        bi!(
+                            "Ver otras {} carpetas",
+                            "Show {} more folders",
+                            roots.len() - 3
+                        ),
+                        |ui| {
+                            for p in &roots[3..] {
+                                small(ui, txt(p));
+                            }
+                        },
+                    );
                 }
                 ui.add_space(6.);
                 ui.horizontal_wrapped(|ui| {
-                    if action(ui, "Analizar proyectos", BLUE, !roots.is_empty()) {
+                    if action(
+                        ui,
+                        tr("Analizar proyectos", "Scan projects"),
+                        BLUE,
+                        !roots.is_empty(),
+                    ) {
                         self.review()
                     }
-                    if ui.button("Elegir carpetas").clicked() {
+                    if ui.button(tr("Elegir carpetas", "Choose folders")).clicked() {
                         self.page = 0;
                         self.step = 0;
                     }
                 });
-                small(ui, "El análisis solo lee archivos. Los cambios y las instalaciones requieren tu confirmación.");
+                small(ui, tr("El análisis solo lee archivos. Los cambios y las instalaciones requieren tu confirmación.", "Scanning only reads files. Changes and installations require your confirmation."));
             });
             ui.add_space(6.);
             ui.collapsing(
-                "Ya restauré una copia y quiero recuperar las rutas anteriores",
+                tr(
+                    "Ya restauré una copia y quiero recuperar las rutas anteriores",
+                    "I already restored a backup and want to load the original paths",
+                ),
                 |ui| {
                     small(
                         ui,
-                        "Abre Rutas.json desde la carpeta de informes de tu migración.",
+                        tr(
+                            "Abre Rutas.json desde la carpeta de informes de tu migración.",
+                            "Open Rutas.json from your migration reports folder.",
+                        ),
                     );
                     self.load_map(ui);
                 },
@@ -434,13 +486,19 @@ impl App {
                 caption(
                     ui,
                     if fixes {
-                        "No se detectaron rutas que revisar"
+                        tr("No se detectaron rutas que revisar", "No paths to review")
                     } else {
-                        "No se detectaron proyectos compatibles"
+                        tr(
+                            "No se detectaron proyectos compatibles",
+                            "No supported projects found",
+                        )
                     },
                 );
-                small(ui, format!("Se revisaron {} archivos de código. Comprueba la selección de carpetas y los avisos del análisis.", r.files));
-                if ui.button("Revisar carpetas").clicked() {
+                small(ui, bi!("Se revisaron {} archivos de código. Comprueba la selección de carpetas y los avisos del análisis.", "Scanned {} code files. Review your selected folders and any scan warnings.", r.files));
+                if ui
+                    .button(tr("Revisar carpetas", "Review folders"))
+                    .clicked()
+                {
                     self.page = 0;
                     self.step = 0;
                 }
@@ -454,13 +512,17 @@ impl App {
                         h,
                         &format!(
                             "{}   ·   {total}",
-                            if fixes { "Referencias" } else { "Proyectos" }
+                            if fixes {
+                                tr("Referencias", "References")
+                            } else {
+                                tr("Proyectos", "Projects")
+                            }
                         ),
                         &mut self.filter,
                         if fixes {
-                            "Buscar archivo o ruta"
+                            tr("Buscar archivo o ruta", "Search files or paths")
                         } else {
-                            "Buscar proyecto o paquete"
+                            tr("Buscar proyecto o paquete", "Search projects or packages")
                         },
                     );
                     let q = self.filter.trim().to_lowercase();
@@ -481,7 +543,7 @@ impl App {
                         })
                         .collect();
                     if ids.is_empty() {
-                        small(ui, "Sin coincidencias");
+                        small(ui, tr("Sin coincidencias", "No matches"));
                         return;
                     }
                     shown.set(true);
@@ -498,7 +560,12 @@ impl App {
                                     let x = &r.fixes[i];
                                     (
                                         name(&x.file),
-                                        format!("Línea {}  ·  {}", x.line, x.reason),
+                                        bi!(
+                                            "Línea {}  ·  {}",
+                                            "Line {}  ·  {}",
+                                            x.line,
+                                            language::label(&x.reason)
+                                        ),
                                         x.chosen,
                                     )
                                 } else {
@@ -515,7 +582,11 @@ impl App {
                                             if x.absent.is_empty() {
                                                 x.status.clone()
                                             } else {
-                                                format!("Pendientes   {}", x.absent.len())
+                                                bi!(
+                                                    "Pendientes   {}",
+                                                    "Pending   {}",
+                                                    x.absent.len()
+                                                )
                                             }
                                         ),
                                         x.chosen,
@@ -530,30 +601,36 @@ impl App {
                 |ui, h| {
                     ui.set_min_height(h + 9.);
                     if !shown.get() {
-                        small(ui, "Borra la búsqueda o prueba con otro nombre.");
+                        small(
+                            ui,
+                            tr(
+                                "Borra la búsqueda o prueba con otro nombre.",
+                                "Clear the search or try a different name.",
+                            ),
+                        );
                         return;
                     }
                     let i = selected.get();
                     ScrollArea::vertical().max_height(h).id_salt(("detail", fixes, i)).show(ui, |ui| {
                         if fixes {
                             let x = &r.fixes[i];
-                            chip(ui, &x.reason, if x.reason == "Destino encontrado" { GREEN } else { WARN });
-                            caption(ui, format!("{}   ·   Línea {}", name(&x.file), x.line));
-                            ui.collapsing("Ver archivo de código", |ui| location(ui, &x.file));
+                            chip(ui, language::label(&x.reason), if x.reason == "Destino encontrado" { GREEN } else { WARN });
+                            caption(ui, bi!("{}   ·   Línea {}", "{}   ·   Line {}", name(&x.file), x.line));
+                            ui.collapsing(tr("Ver archivo de código", "View source file"), |ui| location(ui, &x.file));
                             ui.separator();
-                            small(ui, "Ubicación escrita en el código");
+                            small(ui, tr("Ubicación escrita en el código", "Path in the code"));
                             ui.label(&x.from);
                             if x.from != x.to {
-                                small(ui, "Nueva ubicación propuesta");
+                                small(ui, tr("Nueva ubicación propuesta", "Suggested new path"));
                                 ui.colored_label(GREEN, &x.to);
                             } else {
-                                small(ui, "Elige la ubicación correcta para proponer un cambio.");
+                                small(ui, tr("Elige la ubicación correcta para proponer un cambio.", "Choose the correct location to propose a change."));
                             }
                             ui.horizontal_wrapped(|ui| {
-                                if ui.button("Elegir archivo").clicked() {
+                                if ui.button(tr("Elegir archivo", "Choose file")).clicked() {
                                     target = FileDialog::new().pick_file()
                                 }
-                                if ui.button("Elegir carpeta").clicked() {
+                                if ui.button(tr("Elegir carpeta", "Choose folder")).clicked() {
                                     target = FileDialog::new().pick_folder()
                                 }
                             });
@@ -562,16 +639,16 @@ impl App {
                                 if p.is_file() {
                                     p.pop();
                                 }
-                                if safe(&p) && ui.button("Añadir carpeta a la copia").clicked() {
+                                if safe(&p) && ui.button(tr("Añadir carpeta a la copia", "Add folder to backup")).clicked() {
                                     extra = Some(p.clone())
                                 }
-                                if ui.small_button("Abrir ubicación externa").clicked() {
+                                if ui.small_button(tr("Abrir ubicación externa", "Open external location")).clicked() {
                                     open(&p)
                                 }
                             }
                             ui.separator();
                             let mut chosen = x.chosen;
-                            if ui.add_enabled(x.from != x.to, egui::Checkbox::new(&mut chosen, "Seleccionar este cambio")).changed() {
+                            if ui.add_enabled(x.from != x.to, egui::Checkbox::new(&mut chosen, tr("Seleccionar este cambio", "Select this change"))).changed() {
                                 toggled = true;
                             }
                         } else {
@@ -579,30 +656,30 @@ impl App {
                             chip(ui, &x.tool, BLUE);
                             caption(ui, name(&x.file));
                             ui.label(&x.status);
-                            ui.collapsing("Ver ubicación del proyecto", |ui| location(ui, &x.file));
+                            ui.collapsing(tr("Ver ubicación del proyecto", "View project location"), |ui| location(ui, &x.file));
                             ui.separator();
                             if !x.absent.is_empty() {
-                                caption(ui, "Paquetes pendientes");
+                                caption(ui, tr("Paquetes pendientes", "Pending packages"));
                                 ui.colored_label(WARN, x.absent.join("  ·  "));
                             }
                             if !x.deps.is_empty() {
-                                ui.collapsing(format!("Ver todas las referencias ({})", x.deps.len()), |ui| {
+                                ui.collapsing(bi!("Ver todas las referencias ({})", "Show all references ({})", x.deps.len()), |ui| {
                                     ui.label(x.deps.join("  ·  "));
                                 });
                             }
                             if x.plan.is_empty() {
-                                small(ui, "No hay una instalación automática disponible para este elemento.");
+                                small(ui, tr("No hay una instalación automática disponible para este elemento.", "Automatic installation is unavailable for this item."));
                             } else {
-                                ui.collapsing("Ver comandos de instalación", |ui| {
+                                ui.collapsing(tr("Ver comandos de instalación", "Show install commands"), |ui| {
                                     for cmd in &x.plan {
                                         ui.monospace(cmd.join(" "));
                                     }
                                 });
                                 let mut chosen = x.chosen;
-                                if ui.checkbox(&mut chosen, "Seleccionar para instalar").changed() {
+                                if ui.checkbox(&mut chosen, tr("Seleccionar para instalar", "Select for installation")).changed() {
                                     toggled = true;
                                 }
-                                small(ui, "Solo instala paquetes de proyectos de confianza.");
+                                small(ui, tr("Solo instala paquetes de proyectos de confianza.", "Only install packages from trusted projects."));
                             }
                         }
                     });
@@ -647,9 +724,9 @@ impl App {
                     &format!(
                         "{} ({n})",
                         if fixes {
-                            "Revisar cambios"
+                            tr("Revisar cambios", "Review changes")
                         } else {
-                            "Revisar instalación"
+                            tr("Revisar instalación", "Review installation")
                         }
                     ),
                     BLUE,
@@ -657,7 +734,11 @@ impl App {
                 ) {
                     self.confirm = if fixes { 3 } else { 4 }
                 }
-                if n > 0 && ui.button("Quitar selección").clicked() {
+                if n > 0
+                    && ui
+                        .button(tr("Quitar selección", "Clear selection"))
+                        .clicked()
+                {
                     if fixes {
                         for x in &mut r.fixes {
                             x.chosen = false
@@ -668,7 +749,14 @@ impl App {
                         }
                     }
                 }
-                if fixes && ui.button("Marcar destinos encontrados").clicked() {
+                if fixes
+                    && ui
+                        .button(tr(
+                            "Marcar destinos encontrados",
+                            "Select matching destinations",
+                        ))
+                        .clicked()
+                {
                     mark = true;
                 }
             });
@@ -683,33 +771,50 @@ impl App {
             }
         }
         if !r.notes.is_empty() {
-            ui.collapsing(format!("Avisos del análisis ({})", r.notes.len()), |ui| {
-                for note in &r.notes {
-                    small(ui, note);
-                }
-            });
+            ui.collapsing(
+                bi!(
+                    "Avisos del análisis ({})",
+                    "Scan warnings ({})",
+                    r.notes.len()
+                ),
+                |ui| {
+                    for note in &r.notes {
+                        small(ui, note);
+                    }
+                },
+            );
         }
         ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Volver a analizar").clicked() {
+            if ui.button(tr("Volver a analizar", "Scan again")).clicked() {
                 self.review()
             }
-            ui.menu_button("Más opciones", |ui| {
+            ui.menu_button(tr("Más opciones", "More options"), |ui| {
                 self.save_report(ui);
                 self.load_map(ui);
             });
         });
         if let Some(p) = extra {
             self.include(p.clone());
-            self.message = format!("Comprueba la carpeta añadida antes de copiar. {}", txt(&p));
+            self.message = bi!(
+                "Comprueba la carpeta añadida antes de copiar. {}",
+                "Review the added folder before continuing. {}",
+                txt(&p)
+            );
             self.step = 0;
             self.page = 0;
         }
     }
 
     fn load_map(&mut self, ui: &mut Ui) {
-        if ui.button("Cargar Rutas.json").clicked() {
-            if let Some(p) = FileDialog::new().add_filter("Rutas", &["json"]).pick_file() {
+        if ui
+            .button(tr("Cargar Rutas.json", "Load Rutas.json"))
+            .clicked()
+        {
+            if let Some(p) = FileDialog::new()
+                .add_filter(tr("Rutas", "Paths"), &["json"])
+                .pick_file()
+            {
                 match fs::read(&p)
                     .ok()
                     .and_then(|b| serde_json::from_slice::<Pairs>(&b).ok())
@@ -731,13 +836,22 @@ impl App {
                         .unwrap_or_default();
                         self.review()
                     }
-                    _ => self.message = "Mapa no válido para este equipo".into(),
+                    _ => {
+                        self.message = tr(
+                            "Mapa no válido para este equipo",
+                            "Invalid path map for this PC",
+                        )
+                        .into()
+                    }
                 }
             }
         }
     }
     fn save_report(&mut self, ui: &mut Ui) {
-        if ui.button("Guardar diagnóstico").clicked() {
+        if ui
+            .button(tr("Guardar diagnóstico", "Save diagnostics"))
+            .clicked()
+        {
             if let Some(p) = FileDialog::new()
                 .set_file_name("Diagnostico.json")
                 .save_file()
@@ -746,7 +860,11 @@ impl App {
                     p,
                     serde_json::to_vec_pretty(&audit::summary(&self.report)).unwrap(),
                 ) {
-                    Ok(()) => "Resumen guardado sin rutas, nombres de chats ni comandos.".into(),
+                    Ok(()) => tr(
+                        "Resumen guardado sin rutas, nombres de chats ni comandos.",
+                        "Summary saved without paths, chat titles or commands.",
+                    )
+                    .into(),
                     Err(e) => e.to_string(),
                 }
             }

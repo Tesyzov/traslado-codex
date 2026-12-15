@@ -94,7 +94,7 @@ pub fn scan(roots: &[P], m: &Pairs, excluded: &[P], l: &Log) -> Result<Report> {
         if under(&root, &home()) || !root.is_dir() {
             continue;
         }
-        log(l, format!("Analizando {}", txt(&root)));
+        log(l, bi!("Analizando {}", "Scanning {}", txt(&root)));
         for e in WalkDir::new(&root)
             .into_iter()
             .filter_entry(|e| !e.file_type().is_dir() || !skip(e.path()))
@@ -112,25 +112,40 @@ pub fn scan(roots: &[P], m: &Pairs, excluded: &[P], l: &Log) -> Result<Report> {
             }
             let n = e.file_name().to_string_lossy().to_lowercase();
             if e.metadata()?.len() > 4_194_304 {
-                r.notes.push(format!("Más de 4 MiB: {}", txt(p)));
+                r.notes
+                    .push(bi!("Más de 4 MiB: {}", "Over 4 MiB: {}", txt(p)));
                 continue;
             }
             let s = match fs::read_to_string(p) {
                 Ok(s) if !s.contains('\0') => s,
                 _ => {
-                    r.notes
-                        .push(format!("No es texto UTF-8 legible: {}", txt(p)));
+                    r.notes.push(bi!(
+                        "No es texto UTF-8 legible: {}",
+                        "Not readable UTF-8 text: {}",
+                        txt(p)
+                    ));
                     continue;
                 }
             };
             r.files += 1;
             if r.files.is_multiple_of(500) {
-                log(l, format!("{} archivos de código revisados", r.files))
+                log(
+                    l,
+                    bi!(
+                        "{} archivos de código revisados",
+                        "Scanned {} code files",
+                        r.files
+                    ),
+                )
             }
             if manifest(&n) {
                 match inspect(p, &s, &r.tools) {
                     Ok(x) => r.projects.push(x),
-                    Err(_) => r.notes.push(format!("No se pudo interpretar {}", txt(p))),
+                    Err(_) => r.notes.push(bi!(
+                        "No se pudo interpretar {}",
+                        "Could not parse {}",
+                        txt(p)
+                    )),
                 }
             } else if n.ends_with(".php") || n.ends_with(".py") || n.ends_with(".js") {
                 let d = p.parent().unwrap();
@@ -177,9 +192,16 @@ pub fn scan(roots: &[P], m: &Pairs, excluded: &[P], l: &Log) -> Result<Report> {
                 tool: k.into(),
                 deps: imports.into_iter().collect(),
                 status: if r.tools.contains_key(k) {
-                    "Sin manifiesto detectado • revisar importaciones".into()
+                    tr(
+                        "Sin manifiesto detectado • revisar importaciones",
+                        "No manifest found • check imports",
+                    )
+                    .into()
                 } else {
-                    format!("Falta {k} en PATH • sin manifiesto")
+                    bi!(
+                        "Falta {k} en PATH • sin manifiesto",
+                        "{k} missing from PATH • no manifest"
+                    )
                 },
                 ..Default::default()
             })
@@ -187,7 +209,7 @@ pub fn scan(roots: &[P], m: &Pairs, excluded: &[P], l: &Log) -> Result<Report> {
     }
     r.projects.sort_by_key(|x| {
         (
-            !x.status.starts_with("No se"),
+            !(x.status.starts_with("No se") || x.status.starts_with("Could not find")),
             x.absent.is_empty(),
             x.file.clone(),
         )
@@ -212,7 +234,10 @@ pub fn repair(r: &Report, folder: &Path, l: &Log) -> Result<String> {
             groups.entry(x.file.clone()).or_default().push(x)
         }
     }
-    ensure!(!groups.is_empty(), "Selecciona al menos una ruta.");
+    ensure!(
+        !groups.is_empty(),
+        tr("Selecciona al menos una ruta.", "Select at least one path.")
+    );
     let dir = folder.join(format!(
         "Reparacion-Codex-{}-{:04x}",
         now(),
@@ -220,30 +245,37 @@ pub fn repair(r: &Report, folder: &Path, l: &Log) -> Result<String> {
     ));
     ensure!(
         folder.is_dir() && !folder.ancestors().any(linked),
-        "Carpeta de recuperación no válida"
+        tr(
+            "Carpeta de recuperación no válida",
+            "Invalid recovery folder"
+        )
     );
     fs::create_dir(&dir)?;
     let mut journal = File::create_new(dir.join("Cambios.jsonl"))?;
     let mut count = 0;
     for (p, items) in groups {
-        log(l, format!("Corrigiendo {}", txt(&p)));
+        log(l, bi!("Corrigiendo {}", "Updating {}", txt(&p)));
         ensure!(
             safe(&p) && !under(&p, &home()) && p.ancestors().all(|x| !linked(x)),
-            "No se modificará {}",
-            txt(&p)
+            "{}",
+            bi!("No se modificará {}", "Will not modify {}", txt(&p))
         );
         let old = fs::read_to_string(&p)?;
         ensure!(
             Sha256::digest(old.as_bytes()).to_vec() == items[0].hash,
-            "Cambió {}, vuelve a analizar.",
-            txt(&p)
+            "{}",
+            bi!(
+                "Cambió {}, vuelve a analizar.",
+                "{} has changed. Scan again.",
+                txt(&p)
+            )
         );
         let mut rules = Map::new();
         for x in items {
             ensure!(
                 x.to != x.from && clean(&x.to.replace("\\\\", "\\")).exists(),
-                "Destino pendiente: {}",
-                x.to
+                "{}",
+                bi!("Destino pendiente: {}", "Destination pending: {}", x.to)
             );
             rules.insert(x.from.clone(), x.to.clone());
         }
@@ -263,16 +295,17 @@ pub fn repair(r: &Report, folder: &Path, l: &Log) -> Result<String> {
         }
         if p.extension().is_some_and(|s| s == "json") {
             serde_json::from_str::<V>(new.trim_start_matches('\u{feff}'))
-                .context("El resultado no es JSON válido")?;
+                .context(tr("El resultado no es JSON válido", "Invalid JSON output"))?;
         }
         if p.extension().is_some_and(|s| s == "toml") {
-            toml::from_str::<toml::Value>(&new).context("El resultado no es TOML válido")?;
+            toml::from_str::<toml::Value>(&new)
+                .context(tr("El resultado no es TOML válido", "Invalid TOML output"))?;
         }
         let original = dir.join(format!("{count}.original"));
         fs::copy(&p, &original)?;
         ensure!(
             hash(&original)? == Sha256::digest(old.as_bytes()).to_vec(),
-            "No coincide la copia de seguridad"
+            tr("No coincide la copia de seguridad", "Backup mismatch")
         );
         writeln!(
             journal,
@@ -283,8 +316,9 @@ pub fn repair(r: &Report, folder: &Path, l: &Log) -> Result<String> {
         replace(&p, new.as_bytes())?;
         count += 1;
     }
-    Ok(format!(
+    Ok(bi!(
         "{count} archivos corregidos. Originales en {}",
+        "Updated {count} files. Originals saved in {}",
         txt(&dir)
     ))
 }
@@ -294,7 +328,10 @@ pub fn install(r: &Report, l: &Log) -> Result<String> {
     let mut local_env = Set::new();
     for x in r.projects.iter().filter(|x| x.chosen && !x.plan.is_empty()) {
         let d = x.file.parent().unwrap();
-        ensure!(safe(d) && !linked(&x.file), "Directorio no admitido");
+        ensure!(
+            safe(d) && !linked(&x.file),
+            tr("Directorio no admitido", "Unsupported directory")
+        );
         for args in &x.plan {
             if args[0] == "winget" && !done.insert(args.clone()) {
                 continue;
@@ -302,22 +339,34 @@ pub fn install(r: &Report, l: &Log) -> Result<String> {
             if args[0] == "python" && args.iter().any(|a| a == "venv") {
                 ensure!(
                     !d.join(".venv").exists() && !linked(&d.join(".venv")),
-                    "Ya existe un entorno Python. Revisa la carpeta."
+                    tr(
+                        "Ya existe un entorno Python. Revisa la carpeta.",
+                        "A Python environment already exists. Check the folder."
+                    )
                 );
             }
             let prog = if args[0].starts_with(".venv") {
                 ensure!(
                     local_env.contains(d) && !d.join(&args[0]).ancestors().any(linked),
-                    "No se ejecutan entornos Python copiados"
+                    tr(
+                        "No se ejecutan entornos Python copiados",
+                        "Copied Python environments cannot be run"
+                    )
                 );
                 d.join(&args[0])
             } else {
-                bin(&args[0]).context("No se encuentra la herramienta. Reabre la aplicación.")?
+                bin(&args[0]).context(tr(
+                    "No se encuentra la herramienta. Reabre la aplicación.",
+                    "Tool not found. Reopen the app.",
+                ))?
             };
             log(l, format!("{} • {}", txt(d), args.join(" ")));
             ensure!(
                 !under(&prog, d) || args[0].starts_with(".venv"),
-                "Herramienta ubicada dentro del proyecto"
+                tr(
+                    "Herramienta ubicada dentro del proyecto",
+                    "Tool located inside the project"
+                )
             );
             let mut c = command(&prog);
             c.current_dir(if args[0] == "winget" {
@@ -336,7 +385,7 @@ pub fn install(r: &Report, l: &Log) -> Result<String> {
             result.push_str(&format!(
                 "{} • {} • {}\n",
                 if status.success() {
-                    "Completado"
+                    tr("Completado", "Completed")
                 } else {
                     "Error"
                 },

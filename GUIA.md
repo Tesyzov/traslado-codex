@@ -12,7 +12,9 @@ El programa busca el perfil estándar en la carpeta de usuario. Si utilizas CODE
 
 **Crear copia** selecciona inicialmente el perfil local estándar y Documents/Codex cuando están disponibles. Revisa las otras filas. Marca manualmente los proyectos externos que quieras copiar. Cada carpeta marcada incluye normalmente todo su contenido, como archivos ocultos, código sin confirmar, archivos .env y repositorios Git. Desmarcar una subcarpeta no la excluye si seleccionas una carpeta superior.
 
-**Chats y carpetas** muestra rutas encontradas en las bases locales, cuando están disponibles. Busca por título o identificador. Una referencia a una imagen, un comando o un archivo no demuestra que el proyecto lo necesite. Los elementos ausentes del disco no se pueden recuperar desde esta lista.
+En **Chats y carpetas**, elige una conversación. Las fijadas aparecen primero. El detalle distingue las carpetas seleccionadas, las que están fuera de la copia y las que no se encontraron. **Añadir carpeta completa** incluye todo su contenido. El historial se guarda con el perfil.
+
+La aplicación muestra rutas encontradas en las bases locales, cuando están disponibles. Busca por título o identificador. Una referencia a una imagen, un comando o un archivo no demuestra que el proyecto lo necesite. Los elementos ausentes del disco no se pueden recuperar desde esta lista.
 
 **Buscar proyectos** revisa indicadores en unidades fijas. Omite directorios del sistema, otros perfiles, ciertos entornos y enlaces. Usa **Añadir carpeta** para los directorios que falten.
 
@@ -22,7 +24,7 @@ El programa busca el perfil estándar en la carpeta de usuario. Si utilizas CODE
 
 Cierra Codex y ChatGPT, incluidos los procesos en segundo plano. Detén las escrituras en los proyectos. Elige un archivo nuevo .cmw fuera de las carpetas marcadas. Utiliza NTFS o exFAT en una unidad con suficiente espacio. El archivo no se comprime. Conserva la contraseña por separado.
 
-Si utilizas AppServ, la opción de MySQL requiere su instalación en C:\AppServ y el servidor local en el puerto 3306. Incluye la configuración encontrada y solicita un volcado de las bases accesibles. Mantén MySQL encendido sin escrituras durante la exportación. Comprueba los permisos y las tablas no transaccionales. Revisa el SQL antes de importarlo en una instancia de prueba. No se restaura automáticamente sobre bases activas.
+**Opciones avanzadas de servidor** solo aparece si se encuentra `mysqldump.exe` en `C:\AppServ\MySQL\bin`. Si utilizas AppServ, la opción de MySQL requiere su instalación en C:\AppServ y el servidor local en el puerto 3306. Incluye la configuración encontrada y solicita un volcado de las bases accesibles. Mantén MySQL encendido sin escrituras durante la exportación. Comprueba los permisos y las tablas no transaccionales. Revisa el SQL antes de importarlo en una instancia de prueba. No se restaura automáticamente sobre bases activas.
 
 Espera a que termine la verificación. Si falla, no uses el archivo parcial. Cierra las aplicaciones que modifican archivos, revisa el espacio y vuelve a intentarlo con otro nombre.
 
@@ -63,13 +65,13 @@ La recuperación no reanuda por bytes ni deshace todos los archivos de proyecto.
 
 **Rutas del código** reconoce rutas absolutas de Windows en una selección de formatos de texto UTF-8 de hasta 4 MiB. No cubre todas las rutas calculadas en ejecución, variables, ubicaciones de red ni archivos binarios.
 
-Comprueba la línea, el texto y el destino. La existencia de una carpeta no garantiza que sea la correcta. Puedes localizar un archivo o carpeta manualmente. Al confirmar se sustituye el mismo texto dentro del archivo, incluso en otras coincidencias. Prueba el resultado y revisa los cambios en Git.
+Elige una referencia y compara la ubicación escrita en el código con la propuesta. Comprueba la línea, el texto y el destino. La existencia de una carpeta no garantiza que sea la correcta. Puedes localizar un archivo o carpeta manualmente. Al confirmar se sustituye el mismo texto dentro del archivo, incluso en otras coincidencias. Prueba el resultado y revisa los cambios en Git.
 
 Las copias previas se guardan en una carpeta Reparacion-Codex-. Consulta Cambios.jsonl para saber qué original corresponde a cada ruta. Para deshacer, guarda cualquier edición posterior, cierra la aplicación y copia el original a la ruta indicada.
 
 ## 5. Revisar paquetes y servicios
 
-Abre **Dependencias** y despliega cada proyecto. Los indicadores locales son aproximaciones. Un paquete en otro entorno puede figurar como pendiente. El análisis no equivale a compilar ni iniciar el proyecto.
+Abre **Dependencias**, elige un proyecto y revisa los paquetes pendientes. Despliega los comandos antes de seleccionar una instalación. Los indicadores locales son aproximaciones. Un paquete en otro entorno puede figurar como pendiente. El análisis no equivale a compilar ni iniciar el proyecto.
 
 - Node.js y PHP pueden utilizar npm y Composer. Se omiten scripts de instalación y plugins de Composer. Esto puede requerir configuración posterior.
 - Python busca manifiestos y metadatos locales. La acción de instalación requiere crear un entorno .venv nuevo. No se ejecuta el intérprete de un entorno existente. Si migraste un entorno entre máquinas, guárdalo aparte y vuelve a crearlo si es necesario.

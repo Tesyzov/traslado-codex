@@ -1,4 +1,5 @@
 mod design;
+mod explorer;
 use super::*;
 use archive::Info;
 use audit::Report;
@@ -18,6 +19,9 @@ enum Done {
 }
 pub struct App {
     page: usize,
+    fix_index: usize,
+    project_index: usize,
+    appserv: bool,
     step: usize,
     folder_filter: String,
     key_restore: String,
@@ -106,13 +110,16 @@ impl App {
         };
         Self {
             page: 5,
+            fix_index: 0,
+            project_index: 0,
+            appserv: archive::has_appserv(),
             step: 0,
             folder_filter: String::new(),
             key_restore: String::new(),
             analyzed: false,
             roots: roots(&chats),
             chats,
-            selected: 0,
+            selected: usize::MAX,
             search: String::new(),
             output: P::new(),
             input: P::new(),
@@ -167,7 +174,7 @@ impl App {
         self.launch(move |l| {
             Ok(Done::Report(
                 audit::scan(&roots, &m, &exc, &l)?,
-                "Análisis completado. Revisa rutas y dependencias.".into(),
+                String::new(),
             ))
         })
     }
@@ -211,6 +218,8 @@ impl App {
             Done::Report(r, s) => {
                 self.message = s;
                 self.analyzed = true;
+                self.fix_index = 0;
+                self.project_index = 0;
                 self.report = r;
                 self.filter.clear();
                 if self.page != 4 {
@@ -226,7 +235,7 @@ impl App {
                     .collect();
                 self.chats = chats;
                 self.report = Report::default();
-                self.selected = 0;
+                self.selected = usize::MAX;
                 self.info = None;
                 self.key_restore.clear();
                 self.step = 0;
@@ -355,15 +364,20 @@ impl App {
                     } else {
                         tag(ui, "Las contraseñas coinciden")
                     }
-                    ui.separator();
-                    ui.checkbox(&mut self.sql, "Incluir MySQL y configuración de AppServ (opcional)");
-                    if self.sql {
-                        small(ui, "Solo para proyectos con un servidor AppServ local. Introduce los datos de MySQL.");
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("Cuenta");
-                            ui.text_edit_singleline(&mut self.login);
-                            secret(ui, &mut self.secret, "Clave MySQL");
+                    if self.appserv {
+                        ui.separator();
+                        egui::CollapsingHeader::new("Opciones avanzadas de servidor").show(ui, |ui| {
+                            small(ui, "Solo si tus proyectos usan bases de datos locales de AppServ. Puedes continuar sin esta opción.");
+                            ui.checkbox(&mut self.sql, "Copiar las bases MySQL y la configuración de AppServ");
                         });
+                        if self.sql {
+                            small(ui, "Solo para proyectos con un servidor AppServ local. Introduce los datos de MySQL.");
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("Cuenta");
+                                ui.text_edit_singleline(&mut self.login);
+                                secret(ui, &mut self.secret, "Clave MySQL");
+                            });
+                        }
                     }
                 });
                 let valid = self.output.is_absolute()
@@ -403,14 +417,12 @@ impl App {
                             ui.label(txt(&p));
                         }
                     });
-                    small(
-                        ui,
-                        if self.sql {
-                            "Incluye el volcado de MySQL."
-                        } else {
-                            "Sin volcado de MySQL."
-                        },
-                    );
+                    if self.sql {
+                        small(
+                            ui,
+                            "Incluye las bases de datos de MySQL y la configuración de AppServ.",
+                        )
+                    }
                 });
                 small(ui, "Cierra Codex y ChatGPT. En el siguiente paso podrás comprobar las referencias ausentes antes de confirmar.");
                 ui.horizontal(|ui| {
@@ -422,139 +434,6 @@ impl App {
                     }
                 });
             }
-        }
-    }
-    fn chat(&mut self, ui: &mut Ui) {
-        let preview = self.info.is_some();
-        head(
-            ui,
-            "HERRAMIENTAS",
-            "Chats y carpetas",
-            if preview {
-                "Estás viendo la copia abierta. Elige un chat para comparar las ubicaciones originales y sus destinos."
-            } else {
-                "Elige un chat para ver las carpetas que utiliza. Puedes añadir las que falten a la copia."
-            },
-        );
-        if ui
-            .button(if preview {
-                "Volver a restaurar"
-            } else {
-                "Volver a crear copia"
-            })
-            .clicked()
-        {
-            self.page = if preview { 2 } else { 0 };
-        }
-
-        let chats = self.info.as_ref().map(|i| &i.chats).unwrap_or(&self.chats);
-        let ps = if let Some(i) = &self.info {
-            i.roots.clone()
-        } else {
-            self.selected()
-        };
-        if chats.is_empty() {
-            small(ui, "No se encontraron conversaciones en este perfil.");
-            return;
-        }
-        ui.horizontal_wrapped(|ui| {
-            ui.heading(format!("Chats   {}", chats.len()));
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text("Buscar por título, ID o carpeta")
-                    .desired_width(350.),
-            );
-            if preview {
-                tag(ui, "Vista previa del respaldo")
-            }
-        });
-        let filter = self.search.to_lowercase();
-        let matches: Vec<_> = chats
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| {
-                filter.is_empty()
-                    || c.title.to_lowercase().contains(&filter)
-                    || c.id.to_lowercase().contains(&filter)
-                    || c.paths
-                        .iter()
-                        .any(|(path, _)| txt(path).to_lowercase().contains(&filter))
-            })
-            .collect();
-        let Some(&(first, _)) = matches.first() else {
-            small(
-                ui,
-                "No se encontraron chats. Prueba con otro nombre o borra el filtro.",
-            );
-            return;
-        };
-        if !matches.iter().any(|(i, _)| *i == self.selected) {
-            self.selected = first;
-        }
-        ScrollArea::vertical()
-            .max_height((ui.available_height() * 0.38).max(115.))
-            .id_salt(("c", &filter))
-            .show(ui, |ui| {
-                for (i, c) in matches {
-                    if ui
-                        .selectable_label(
-                            self.selected == i,
-                            format!("{}{}", if c.pinned { "Fijado   ·   " } else { "" }, c.title),
-                        )
-                        .on_hover_text(&c.id)
-                        .clicked()
-                    {
-                        self.selected = i
-                    }
-                }
-            });
-        ui.separator();
-        let mut add = None;
-        if let Some(c) = chats.get(self.selected) {
-            ui.label(T::new(&c.title).strong());
-            if c.paths.is_empty() {
-                small(ui, "Este chat no tiene carpetas identificadas.")
-            }
-            ScrollArea::vertical()
-                .id_salt(("paths", self.selected))
-                .show(ui, |ui| {
-                    for (p, k) in &c.paths {
-                        let covered = ps.iter().any(|r| under(p, r));
-                        let dest = if preview {
-                            translate(p, &self.pairs)
-                        } else {
-                            p.clone()
-                        };
-                        ui.horizontal_wrapped(|ui| {
-                            ui.colored_label(
-                                if covered { TEAL } else { WARN },
-                                if !preview && !p.is_dir() {
-                                    "Ausente"
-                                } else if covered {
-                                    "Incluida"
-                                } else {
-                                    "Sin incluir"
-                                },
-                            );
-                            ui.label(k);
-                            if !preview
-                                && !covered
-                                && p.is_dir()
-                                && ui.button("Incluir carpeta").clicked()
-                            {
-                                add = Some(p.clone())
-                            }
-                            if preview {
-                                ui.label(format!("{}  →", txt(p)));
-                            }
-                            pathrow(ui, &dest);
-                        });
-                        ui.separator();
-                    }
-                });
-        }
-        if let Some(p) = add {
-            self.include(p)
         }
     }
     fn restore(&mut self, ui: &mut Ui) {
@@ -592,7 +471,7 @@ impl App {
                     if action(ui, "Revisar destinos", GREEN, ready) {
                         let p = self.input.clone();
                         let pw = self.key_restore.clone();
-                        self.selected = 0;
+                        self.selected = usize::MAX;
                         self.search.clear();
                         self.launch(move |_| Ok(Done::Plan(archive::header(&p, &pw)?)))
                     }
@@ -614,7 +493,7 @@ impl App {
             self.info = None;
             self.pairs.clear();
             self.message.clear();
-            self.selected = 0;
+            self.selected = usize::MAX;
             return;
         }
         if let Some(info) = &self.info {
@@ -676,243 +555,6 @@ impl App {
             });
         }
     }
-    fn review_ui(&mut self, ui: &mut Ui) {
-        let fixes = self.page == 3;
-        if fixes {
-            head(ui, "HERRAMIENTAS", "Rutas del código", "Algunos programas buscan archivos en el PC anterior. Revisa las ubicaciones que conviene cambiar.");
-        } else {
-            head(ui, "HERRAMIENTAS", "Dependencias", "Son herramientas y paquetes que necesitan tus proyectos para funcionar. Revisa qué falta antes de instalar.");
-        }
-        if !self.analyzed {
-            boxframe().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                caption(ui, "Empieza con un análisis");
-                small(ui, "Se revisarán las carpetas marcadas en Crear copia. Si ya restauraste tus proyectos, puedes cargar el archivo Rutas.json de los informes de migración.");
-            });
-        }
-
-        ui.horizontal_wrapped(|ui| {
-            if primary(
-                ui,
-                if self.analyzed {
-                    "Volver a analizar"
-                } else {
-                    "Analizar proyectos"
-                },
-            ) {
-                self.review()
-            }
-            if ui.button("Cargar Rutas.json").clicked() {
-                if let Some(p) = FileDialog::new().add_filter("Rutas", &["json"]).pick_file() {
-                    match fs::read(&p)
-                        .ok()
-                        .and_then(|b| serde_json::from_slice::<Pairs>(&b).ok())
-                    {
-                        Some(m)
-                            if m.len() > 1
-                                && m[0].1 == user()
-                                && m[1..].iter().all(|(_, b)| safe(b)) =>
-                        {
-                            self.dir = user();
-                            self.roots = m[1..].iter().map(|(_, b)| (b.clone(), true)).collect();
-                            self.pairs = m;
-                            self.info = None;
-                            self.excluded = serde_json::from_slice::<V>(
-                                &fs::read(p.with_file_name("Informe.json")).unwrap_or_default(),
-                            )
-                            .ok()
-                            .and_then(|v| serde_json::from_value(v["conflictos"].clone()).ok())
-                            .unwrap_or_default();
-                            self.review()
-                        }
-                        _ => self.message = "Mapa no válido para este equipo".into(),
-                    }
-                }
-            }
-            if !self.analyzed {
-                return;
-            }
-            if ui.button("Guardar diagnóstico").clicked() {
-                if let Some(p) = FileDialog::new()
-                    .set_file_name("Diagnostico.json")
-                    .save_file()
-                {
-                    self.message = match fs::write(
-                        p,
-                        serde_json::to_vec_pretty(&audit::summary(&self.report)).unwrap(),
-                    ) {
-                        Ok(()) => {
-                            "Resumen guardado sin rutas, nombres de chats ni comandos.".into()
-                        }
-                        Err(e) => e.to_string(),
-                    }
-                }
-            }
-            ui.add(
-                egui::TextEdit::singleline(&mut self.filter)
-                    .hint_text("Filtrar por proyecto o ruta"),
-            );
-        });
-        if !self.analyzed {
-            return;
-        }
-        let mut extra = None;
-        let r = &mut self.report;
-        ui.label(format!("{} archivos de código   /   {} rutas a revisar   /   {} proyectos y manifiestos   /   {} avisos", r.files, r.fixes.len(), r.projects.len(), r.notes.len()));
-        let filter = self.filter.to_lowercase();
-        if fixes {
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Marcar destinos encontrados").clicked() {
-                    for x in &mut r.fixes {
-                        x.chosen = x.reason == "Destino encontrado" && txt(&x.file).to_lowercase().contains(&filter)
-                    }
-                }
-                if ui.button("Desmarcar").clicked() {
-                    for x in &mut r.fixes {
-                        x.chosen = false
-                    }
-                }
-                if action(ui, &format!("Corregir seleccionadas ({})", r.fixes.iter().filter(|x| x.chosen).count()), BLUE, r.fixes.iter().any(|x| x.chosen)) {
-                    if self.info.is_none() {
-                        self.confirm = 3
-                    } else {
-                        self.message = "La vista previa no permite cambios en código. Completa la restauración.".into()
-                    }
-                }
-            });
-            ui.label("Se guardan los originales antes de sustituir el texto seleccionado en cada archivo. Comprueba las coincidencias.");
-            ScrollArea::vertical().show(ui, |ui| {
-                for x in &mut r.fixes {
-                    if !format!("{} {}", txt(&x.file), x.from)
-                        .to_lowercase()
-                        .contains(&filter)
-                    {
-                        continue;
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.checkbox(&mut x.chosen, "");
-                        ui.label(T::new(format!("{} · línea {}", txt(&x.file), x.line)).strong());
-                        if ui.small_button("Abrir").clicked() {
-                            open(&x.file)
-                        }
-                    });
-                    ui.colored_label(WARN, format!("{}   •   {}", x.reason, x.from));
-                    ui.horizontal_wrapped(|ui| {
-                        if x.reason == "Externa a la copia" {
-                            let mut source = clean(&x.from.replace("\\\\", "\\"));
-                            if source.is_file() {
-                                source.pop();
-                            }
-                            if safe(&source)
-                                && ui
-                                    .small_button("Incluir carpeta externa en la copia")
-                                    .clicked()
-                            {
-                                extra = Some(source.clone())
-                            }
-                            if ui.small_button("Abrir ubicación externa").clicked() {
-                                open(&source)
-                            }
-                        }
-                        let mut dest = None;
-                        if ui.small_button("Localizar archivo").clicked() {
-                            dest = FileDialog::new().pick_file()
-                        }
-                        if ui.small_button("Localizar carpeta").clicked() {
-                            dest = FileDialog::new().pick_folder()
-                        }
-                        if let Some(d) = dest {
-                            x.to = txt(&d).replace(
-                                '\\',
-                                if x.from.contains("\\\\") {
-                                    "\\\\"
-                                } else if x.from.contains('/') {
-                                    "/"
-                                } else {
-                                    "\\"
-                                },
-                            );
-                            x.reason = "Elegido manualmente".into();
-                            x.chosen = true
-                        }
-                        ui.colored_label(TEAL, &x.to);
-                    });
-                    ui.separator();
-                }
-            });
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                if action(
-                    ui,
-                    &format!(
-                        "Instalar seleccionadas ({})",
-                        r.projects.iter().filter(|x| x.chosen).count()
-                    ),
-                    BLUE,
-                    r.projects.iter().any(|x| x.chosen),
-                ) {
-                    if self.info.is_none() {
-                        self.confirm = 4
-                    } else {
-                        self.message = "Completa la restauración antes de instalar.".into()
-                    }
-                }
-                ui.label("Revisa los comandos. Solo para proyectos de confianza.");
-            });
-            ScrollArea::vertical().id_salt("packages").show(ui, |ui| {
-                for (i, x) in r.projects.iter_mut().enumerate() {
-                    if !format!("{} {} {}", txt(&x.file), x.tool, x.deps.join(" "))
-                        .to_lowercase()
-                        .contains(&filter)
-                    {
-                        continue;
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add_enabled(!x.plan.is_empty(), egui::Checkbox::new(&mut x.chosen, ""));
-                        tag(ui, &x.tool);
-                        ui.label(T::new(txt(&x.file)).strong());
-                        if ui.small_button("Abrir").clicked() {
-                            open(&x.file)
-                        }
-                    });
-                    ui.colored_label(WARN, &x.status);
-                    ui.push_id(i, |ui| {
-                        ui.collapsing(
-                            format!(
-                                "{} dependencias o indicios · {} pendientes",
-                                x.deps.len(),
-                                x.absent.len()
-                            ),
-                            |ui| {
-                                for dep in &x.absent {
-                                    ui.colored_label(WARN, dep);
-                                }
-                                ui.label(x.deps.join("  ·  "));
-                            },
-                        );
-                    });
-                    for cmd in &x.plan {
-                        ui.monospace(cmd.join(" "));
-                    }
-                    ui.separator();
-                }
-                ui.collapsing("Archivos omitidos o no interpretados", |ui| {
-                    for s in &r.notes {
-                        ui.label(s);
-                    }
-                });
-            });
-        }
-        if let Some(p) = extra {
-            self.include(p.clone());
-            self.message = format!(
-                "Comprueba la carpeta completa antes de copiar. Se agregó {}",
-                txt(&p)
-            );
-            self.page = 0
-        }
-    }
-
     fn execute(&mut self, n: usize) {
         let pw = if n == 2 {
             self.key_restore.clone()
@@ -999,7 +641,7 @@ impl eframe::App for App {
                             self.pairs.clear();
                             self.report = Report::default();
                             self.confirm = 0;
-                            self.selected = 0;
+                            self.selected = usize::MAX;
                         }
                         Err(e) => self.message = format!("Recuperación pendiente. {e:#}"),
                     }
@@ -1032,7 +674,7 @@ impl eframe::App for App {
                         self.info = None;
                         self.analyzed = false;
                         self.pairs.clear();
-                        self.selected = 0;
+                        self.selected = usize::MAX;
                         self.search.clear();
                     }
                     self.page = page;
@@ -1073,7 +715,7 @@ impl eframe::App for App {
                                 self.info = None;
                                 self.analyzed = false;
                                 self.pairs.clear();
-                                self.selected = 0;
+                                self.selected = usize::MAX;
                                 self.search.clear();
                             }
                         }
@@ -1129,9 +771,9 @@ impl eframe::App for App {
                         let ps = self.selected();
                         let gaps: Set<_> = self.chats.iter().flat_map(|c| &c.paths).filter(|(p, _)| !p.exists() || !ps.iter().any(|r| under(p, r))).map(|(p, _)| txt(p)).collect();
                         format!(
-                            "Se copiarán Carpetas completas   {}, incluidos archivos privados y posibles secretos. MySQL {}.\n{} referencias fuera de la selección o ausentes.\n{}\n\nGuardar en {}",
+                            "Carpetas completas seleccionadas   {}. Pueden contener archivos privados y claves.{}\n{} referencias fuera de la selección o ausentes.\n{}\n\nGuardar en {}",
                             ps.len(),
-                            if self.sql { "incluido" } else { "sin volcado" },
+                            if self.sql { " Se incluirá MySQL." } else { "" },
                             gaps.len(),
                             gaps.into_iter().take(7).collect::<Vec<_>>().join("\n"),
                             txt(&self.output)

@@ -1,6 +1,6 @@
 # Traslado Codex
 
-> Versión en revisión. Beta 4 de prueba. Mantén una copia independiente y consulta el apartado de recuperación en la guía si se interrumpe el traslado.
+> Versión en revisión. Beta 5 de prueba. Mantén una copia independiente y consulta el apartado de recuperación en la guía si se interrumpe el traslado.
 
 **Traslada tus conversaciones locales de Codex y sus proyectos entre dos equipos Windows.**
 

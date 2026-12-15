@@ -300,6 +300,10 @@ fn entries(roots: &[P], notes: &mut Vec<String>) -> Result<Vec<Entry>> {
     }
     Ok(v)
 }
+const MYSQL_DUMP: &str = r"C:\AppServ\MySQL\bin\mysqldump.exe";
+pub fn has_appserv() -> bool {
+    Path::new(MYSQL_DUMP).is_file()
+}
 pub fn export(
     path: &Path,
     pw: &str,
@@ -419,7 +423,7 @@ pub fn export(
             }
         }
         log(l, "Exportando MySQL…");
-        let mut child = command(r"C:\AppServ\MySQL\bin\mysqldump.exe")
+        let mut child = command(MYSQL_DUMP)
             .args([
                 "--no-defaults",
                 "--host=127.0.0.1",
@@ -442,7 +446,7 @@ pub fn export(
             let _ = child.kill();
         }
         ensure!(child.wait()?.success() && n? > 0, "Error al exportar MySQL")
-    } else {
+    } else if has_appserv() {
         notes.push("Sin volcado MySQL".into())
     }
     idle()?;

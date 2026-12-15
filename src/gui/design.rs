@@ -304,7 +304,7 @@ pub fn rail(ui: &mut Ui, current: usize) -> Option<usize> {
         ui.add_space(if compact { 4. } else { 14. });
     }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        ui.label(T::new("   Versión 3.1  ·  Beta 4").size(12.).color(LIGHT));
+        ui.label(T::new("   Versión 3.1  ·  Beta 5").size(12.).color(LIGHT));
         ui.add_space(3.);
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::click());
         if current == 6 || resp.hovered() {

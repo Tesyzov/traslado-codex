@@ -172,7 +172,7 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "Traslado Codex 3.1  ·  Beta 4",
+        "Traslado Codex 3.1  ·  Beta 5",
         options,
         Box::new(|cc| Ok(Box::new(gui::App::new(cc)))),
     )

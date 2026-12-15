@@ -1,6 +1,6 @@
 # Traslado Codex
 
-> Versión en revisión. Beta 3 de prueba. Mantén una copia independiente y consulta el apartado de recuperación en la guía si se interrumpe el traslado.
+> Versión en revisión. Beta 4 de prueba. Mantén una copia independiente y consulta el apartado de recuperación en la guía si se interrumpe el traslado.
 
 **Traslada tus conversaciones locales de Codex y sus proyectos entre dos equipos Windows.**
 
@@ -16,7 +16,7 @@ Traslado Codex relaciona los chats con carpetas de trabajo, prepara una copia ci
 2. En **Chats y carpetas**, revisa las ubicaciones de cada conversación. Marca los proyectos externos que necesites. Elegir una carpeta incluye los archivos ocultos y sus subcarpetas.
 3. Cierra Codex y ChatGPT. Elige una ubicación fuera de las carpetas seleccionadas. Crea la copia y guarda la contraseña por separado.
 4. **En el nuevo equipo**, instala una versión compatible de Codex, inicia sesión y cierra la aplicación. Selecciona **Restaurar**, verifica la copia y revisa los destinos.
-5. Pulsa **Restaurar y diagnosticar**. Comprueba los conflictos, abre los chats importantes y ejecuta los proyectos antes de retirar el equipo anterior.
+5. Pulsa **Restaurar y analizar**. Comprueba los conflictos, abre los chats importantes y ejecuta los proyectos antes de retirar el equipo anterior.
 
 ## Qué puedes revisar
 
@@ -25,7 +25,7 @@ Traslado Codex relaciona los chats con carpetas de trabajo, prepara una copia ci
 | Copia de seguridad | Selección de carpetas, detección de proyectos y archivo cifrado con verificación de integridad. |
 | Chats y carpetas | Vista del historial local con indicadores de fijados y referencias a trabajo, cambios, imágenes y resultados. |
 | Restaurar | Conversión de rutas de usuario, destinos por proyecto y conservación del perfil anterior. |
-| Rutas en código | Localiza rutas absolutas en texto. Ofrece reemplazos con confirmación y guarda originales. |
+| Rutas del código | Localiza rutas absolutas en texto. Ofrece reemplazos con confirmación y guarda originales. |
 | Dependencias | Lee manifiestos y propone comandos de instalación para los gestores compatibles. |
 
 Por ejemplo, puedes separar un proyecto de una carpeta compartida y trasladarlo de `C:\Sites\Demo` a `D:\Proyectos\Demo`. Primero se actualizan las referencias compatibles de Codex. Después puedes revisar las coincidencias dentro del código antes de editarlo.

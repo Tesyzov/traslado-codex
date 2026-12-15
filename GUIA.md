@@ -1,5 +1,7 @@
 # Guía de migración para Windows
 
+En **Inicio**, elige **Crear copia** en el PC anterior o **Restaurar copia** en el PC nuevo. En **Crear copia** hay tres pasos para elegir contenido, protegerlo con contraseña y revisar el resumen. En **Restaurar copia** puedes verificar el archivo sin escribir datos en el perfil. La sección **Guía y ayuda** está disponible desde el menú lateral.
+
 ## Antes de empezar
 
 Usa la misma cuenta de ChatGPT y, si es posible, la misma versión de Codex en ambos equipos. Trabaja con el usuario de Windows al que pertenece el perfil. No abras la herramienta con otra cuenta de administrador.
@@ -8,7 +10,7 @@ El programa busca el perfil estándar en la carpeta de usuario. Si utilizas CODE
 
 ## 1. Revisar el origen
 
-**Copia de seguridad** selecciona inicialmente el perfil local estándar y Documents/Codex cuando están disponibles. Revisa las otras filas. Marca manualmente los proyectos externos que quieras copiar. Cada carpeta marcada incluye normalmente todo su contenido, como archivos ocultos, código sin confirmar, archivos .env y repositorios Git. Desmarcar una subcarpeta no la excluye si seleccionas una carpeta superior.
+**Crear copia** selecciona inicialmente el perfil local estándar y Documents/Codex cuando están disponibles. Revisa las otras filas. Marca manualmente los proyectos externos que quieras copiar. Cada carpeta marcada incluye normalmente todo su contenido, como archivos ocultos, código sin confirmar, archivos .env y repositorios Git. Desmarcar una subcarpeta no la excluye si seleccionas una carpeta superior.
 
 **Chats y carpetas** muestra rutas encontradas en las bases locales, cuando están disponibles. Busca por título o identificador. Una referencia a una imagen, un comando o un archivo no demuestra que el proyecto lo necesite. Los elementos ausentes del disco no se pueden recuperar desde esta lista.
 
@@ -30,7 +32,7 @@ Espera a que termine la verificación. Si falla, no uses el archivo parcial. Cie
 2. Elige la copia, introduce la clave y pulsa **Verificar archivo**. Repite la clave para revisar los destinos.
 3. Comprueba cada ruta antigua y nueva. Al cambiar el destino, elige la carpeta final exacta. Los destinos deben ser independientes. Para separar un proyecto de su carpeta superior utiliza **Separar proyecto**.
 4. Comprueba que haya espacio para preparar toda la copia en el disco del perfil y espacio adicional en las demás unidades de destino.
-5. Selecciona **Restaurar y diagnosticar** y mantén el equipo encendido hasta terminar. El perfil nuevo conserva su identidad principal. Los perfiles no se fusionan.
+5. Selecciona **Restaurar y analizar** y mantén el equipo encendido hasta terminar. El perfil nuevo conserva su identidad principal. Los perfiles no se fusionan.
 
 La carpeta de recuperación se crea bajo el perfil del usuario con el prefijo Migracion-Codex-. Conserva su contenido en privado.
 
@@ -59,7 +61,7 @@ La recuperación no reanuda por bytes ni deshace todos los archivos de proyecto.
 
 ## 4. Corregir rutas
 
-**Rutas en código** reconoce rutas absolutas de Windows en una selección de formatos de texto UTF-8 de hasta 4 MiB. No cubre todas las rutas calculadas en ejecución, variables, ubicaciones de red ni archivos binarios.
+**Rutas del código** reconoce rutas absolutas de Windows en una selección de formatos de texto UTF-8 de hasta 4 MiB. No cubre todas las rutas calculadas en ejecución, variables, ubicaciones de red ni archivos binarios.
 
 Comprueba la línea, el texto y el destino. La existencia de una carpeta no garantiza que sea la correcta. Puedes localizar un archivo o carpeta manualmente. Al confirmar se sustituye el mismo texto dentro del archivo, incluso en otras coincidencias. Prueba el resultado y revisa los cambios en Git.
 
